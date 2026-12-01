@@ -101,6 +101,11 @@ interface Row {
   total: number | null;
   resigned: boolean;
   contracts: ShareDebtContract[];
+  // Every balance on the member's own line is nil or overpaid (below zero).
+  // The cooperative's count of members in debt goes by that line alone, so a
+  // member whose only positive balance is a new contract on a line below is
+  // not counted there — though they do owe it.
+  mainLineCredit: boolean;
 }
 
 // ---- Contracts ------------------------------------------------------------
@@ -209,6 +214,7 @@ export function parseShareDebtPdf(items: PdfTextItem[]): ShareDebtPdf {
         }
       }
       const contracts = contractsOnLine(line, cipher);
+      const mainLineCredit = contracts.length > 0 && contracts.every((c) => c.balance <= 0);
       for (const k of [...below.keys()].sort((a, b) => a - b)) {
         const l = below.get(k)!;
         const stops = l.some((it) => {
@@ -229,6 +235,7 @@ export function parseShareDebtPdf(items: PdfTextItem[]): ShareDebtPdf {
         total: figures.total ?? null,
         resigned: line.some((it) => it.text.includes("ลาออก")),
         contracts,
+        mainLineCredit,
       };
 
       // Printed again at the top of the next page for the rest of its
@@ -276,7 +283,12 @@ export function parseShareDebtPdf(items: PdfTextItem[]): ShareDebtPdf {
   });
   const checks = [
     check("จำนวนสมาชิก", entries.length, report.members),
-    check("สมาชิกที่เป็นหนี้", entries.filter((e) => (e.debt ?? 0) > 0).length, report.inDebt),
+    // Counted as the report counts them (see mainLineCredit).
+    check(
+      "สมาชิกที่เป็นหนี้",
+      order.filter((n) => (rows.get(n)!.total ?? 0) > 0 && !rows.get(n)!.mainLineCredit).length,
+      report.inDebt
+    ),
     check("ทุนเรือนหุ้น", entries.reduce((s, e) => s + (e.shares ?? 0), 0), report.shares),
     check("หนี้รวม", entries.reduce((s, e) => s + (e.debt ?? 0), 0), report.total),
     ...LOAN_GROUPS.map((g) =>

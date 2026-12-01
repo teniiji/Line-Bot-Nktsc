@@ -158,6 +158,44 @@ describe("contracts in the printed report", () => {
   });
 });
 
+describe("counting members in debt as the report does", () => {
+  it("leaves out a member whose own line is overpaid, though a new contract below it is owed", () => {
+    // 9136 in the 11/69 report: the old contract overpaid (-19,436) on the
+    // member's line, the new one (8,270,000) on the line below. The report's
+    // own count leaves such a member out; the debt still stands.
+    const fig = (x: number, end: number, text: string, width = 40) => at(1, x, end, text, width);
+    const items = [
+      ...member(1, 186, "00009136", "นางอ้อมขวัญ คงทัน", { periods: "400", shares: "9,199,710.00", total: "8,250,564.00" }).filter(
+        (i) => !(Math.abs(i.y + i.width - 506.8) < 1)
+      ),
+      fig(186, 523.1, "8", 9),
+      { page: 1, x: 186, y: 534, width: 45, text: "สป6900612" },
+      fig(186, 620.1, "55,800", 25),
+      fig(186, 675.5, "-19,436.00", 42),
+      fig(210.7, 523.1, "1", 9),
+      { page: 1, x: 210.7, y: 534, width: 45, text: "สป7000060" },
+      fig(210.7, 620.1, "55,800", 25),
+      fig(210.7, 675.5, "8,270,000.00", 49),
+      ...member(1, 260, "00016956", "นางพิสมัย พงษากลาง", { periods: "300", shares: "2,204,900.00", total: "181,200.00" }).filter(
+        (i) => !(Math.abs(i.y + i.width - 506.8) < 1)
+      ),
+      fig(260, 506.8, "181,200.00", 49),
+      ...grandTotal(1, {
+        members: "2",
+        inDebt: "1",
+        shares: "11,404,610.00",
+        total: "8,431,764.00",
+        emergency: "181,200.00",
+        ordinary: "8,250,564.00",
+      }),
+    ];
+    const r = parseShareDebtPdf(items);
+    expect(r.checks.find((c) => c.label === "สมาชิกที่เป็นหนี้")).toMatchObject({ read: 1, report: 1, ok: true });
+    expect(r.ok).toBe(true);
+    expect(r.entries.find((e) => e.memberNumber === "9136")?.debt).toBe(8250564);
+  });
+});
+
 describe("cleanShareEntries with contracts", () => {
   it("keeps valid contracts and refuses malformed ones", () => {
     const ok = cleanShareEntries([
