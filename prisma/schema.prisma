@@ -1362,3 +1362,51 @@ model AssociationRosterMember {
 
   @@unique([rosterId, memberNumber])
 }
+
+// A member of staff who signs in to the dashboard with their own LINE
+// account (LINE Login), instead of the one shared Basic Auth password.
+// Someone who signs in for the first time is recorded as pending, and can
+// use the dashboard once an admin (or, while it is still on, the shared
+// account) approves them.
+model StaffUser {
+  id          String    @id @default(cuid())
+  // The LINE user id from LINE Login (the id token's `sub`).
+  lineUserId  String    @unique
+  displayName String
+  pictureUrl  String?
+  // "staff" | "admin" — admins approve and disable staff.
+  role        String    @default("staff")
+  // "pending" | "active" | "disabled"
+  status      String    @default("pending")
+  approvedBy  String?
+  approvedAt  DateTime?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// Who changed what, and when: one row per write to the tables staff edit by
+// hand (lib/prisma.ts lists them), with the row before and after.
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  // "staff" (signed in with LINE) or "shared" (the shared Basic Auth account).
+  actorKind String
+  actorId   String?
+  actorName String
+  // The request the change came from.
+  method    String?
+  path      String?
+  model     String
+  // The Prisma operation: create, update, upsert, delete, createMany, …
+  action    String
+  recordId  String?
+  // How many rows a bulk operation touched.
+  count     Int?
+  before    Json?
+  after     Json?
+
+  @@index([createdAt])
+  @@index([model, createdAt])
+  @@index([actorId, createdAt])
+}
