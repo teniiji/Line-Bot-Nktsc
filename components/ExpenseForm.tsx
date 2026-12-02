@@ -247,6 +247,7 @@ export default function ExpenseForm({
           </label>
           <input
             type="text"
+            aria-label="เลขสมาชิก"
             value={memberNumber}
             onChange={(e) => setMemberNumber(e.target.value)}
             className="w-full border border-slate-300 rounded px-3 py-2"
@@ -256,6 +257,7 @@ export default function ExpenseForm({
         <div>
           <label className="block text-sm text-slate-600 mb-1">หมวดหมู่</label>
           <select
+            aria-label="หมวดหมู่"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="w-full border border-slate-300 rounded px-3 py-2"
@@ -280,6 +282,7 @@ export default function ExpenseForm({
             ชื่อ-นามสกุลสมาชิก (ถ้ามี)
           </label>
           <input
+            aria-label="ชื่อ-นามสกุลสมาชิก (ถ้ามี)"
             type="text"
             value={memberFullName}
             onChange={(e) => setMemberFullName(e.target.value)}
@@ -290,6 +293,7 @@ export default function ExpenseForm({
         <div>
           <label className="block text-sm text-slate-600 mb-1">จำนวนเงิน (บาท)</label>
           <input
+            aria-label="จำนวนเงิน (บาท)"
             type="number"
             step="0.01"
             min="0"
@@ -395,6 +399,7 @@ export default function ExpenseForm({
         </label>
         <input
           type="text"
+          aria-label={categoryNeedsDetail(category) ? "ระบุว่าทำอะไร" : "รายละเอียด"}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           className={`w-full border rounded px-3 py-2 ${

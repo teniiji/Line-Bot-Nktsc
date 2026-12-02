@@ -142,6 +142,7 @@ export default function ResponsibleContactsPanel() {
         <div>
           <label className="block text-xs text-slate-500 mb-1">รหัส</label>
           <input
+            aria-label="รหัส"
             type="text"
             value={newCode}
             onChange={(e) => setNewCode(e.target.value)}
@@ -152,6 +153,7 @@ export default function ResponsibleContactsPanel() {
         <div className="flex-1 min-w-[200px]">
           <label className="block text-xs text-slate-500 mb-1">LINE UserId</label>
           <input
+            aria-label="LINE UserId"
             type="text"
             value={newLineUserId}
             onChange={(e) => setNewLineUserId(e.target.value)}
@@ -162,6 +164,7 @@ export default function ResponsibleContactsPanel() {
         <div>
           <label className="block text-xs text-slate-500 mb-1">หมายเหตุ (ไม่บังคับ)</label>
           <input
+            aria-label="หมายเหตุ (ไม่บังคับ)"
             type="text"
             value={newNote}
             onChange={(e) => setNewNote(e.target.value)}

@@ -91,8 +91,8 @@ export default function TestDataCleanupPanel() {
         <h2 className="font-semibold">ล้างข้อมูลทดสอบ</h2>
         <p className="text-sm text-slate-500">
           ลบข้อมูลทุกตารางของเลขสมาชิกที่ระบุในคลิกเดียว (ธุรกรรม, คำขอบริการ,
-          ทะเบียน, บัญชี LINE, รายการค้าง) — ใช้กับเลขสมาชิกทดสอบ เช่น TEST9999
-          เท่านั้น ข้อมูลที่ลบแล้วกู้คืนไม่ได้
+          ทะเบียน, บัญชี LINE, รายการค้าง) — ใช้ได้เฉพาะเลขสมาชิกทดสอบที่ขึ้นต้นด้วย TEST
+          เช่น TEST9999 ระบบไม่ยอมลบเลขสมาชิกจริง ข้อมูลที่ลบแล้วกู้คืนไม่ได้
         </p>
       </div>
 
@@ -101,6 +101,7 @@ export default function TestDataCleanupPanel() {
           <div>
             <label className="block text-sm text-slate-600 mb-1">เลขสมาชิก</label>
             <input
+              aria-label="เลขสมาชิก"
               type="text"
               value={memberNumber}
               onChange={(e) => setMemberNumber(e.target.value)}

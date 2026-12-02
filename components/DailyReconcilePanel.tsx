@@ -1278,6 +1278,7 @@ export default function DailyReconcilePanel() {
           ← วันก่อน
         </button>
         <DateField
+          ariaLabel="ตั้งแต่วันที่"
           value={from}
           onChange={(value) => {
             if (!value) return;
@@ -1290,6 +1291,7 @@ export default function DailyReconcilePanel() {
         />
         <span className="text-slate-400">ถึง</span>
         <DateField
+          ariaLabel="ถึงวันที่"
           value={to}
           onChange={(value) => {
             if (!value) return;
@@ -1333,6 +1335,7 @@ export default function DailyReconcilePanel() {
           is usually why they are looking. */}
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 text-sm">
         <select
+          aria-label="บัญชีที่เงินเข้า"
           value={branch}
           onChange={(e) => setBranch(e.target.value)}
           className="border border-slate-300 rounded-md px-2 py-1.5 bg-white"
@@ -1346,6 +1349,7 @@ export default function DailyReconcilePanel() {
         </select>
         <input
           type="search"
+          aria-label="ค้นหารายการเงินเข้า"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="ค้นทุกหัวข้อ: ชื่อ, เลขสมาชิก, ยอด, เลขบัญชี, วันที่, เวลา, รหัส…"
@@ -1369,6 +1373,7 @@ export default function DailyReconcilePanel() {
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 text-sm bg-slate-50">
         <span className="text-slate-500">อัปโหลด Statement:</span>
         <select
+          aria-label="บัญชีของไฟล์ Statement"
           value={account}
           onChange={(e) => setAccount(e.target.value)}
           className="border border-slate-300 rounded-md px-2 py-1.5 bg-white"

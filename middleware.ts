@@ -10,7 +10,7 @@ import { checkBasicAuth } from "@/lib/basicAuth";
 // (unguessable, not indexed anywhere) — same posture the old public Vercel
 // Blob URLs had.
 export const config = {
-  matcher: ["/((?!api/line/webhook|api/blob/|_next/|favicon.ico).*)"],
+  matcher: ["/((?!api/line/webhook|api/blob/|_next/|favicon.ico|icon.svg).*)"],
 };
 
 export function middleware(request: NextRequest) {

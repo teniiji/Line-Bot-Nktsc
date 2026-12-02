@@ -12,6 +12,7 @@ export default function DateField({
   onChange,
   className = "",
   label,
+  ariaLabel,
   required = false,
 }: {
   value: string;
@@ -19,6 +20,8 @@ export default function DateField({
   className?: string;
   // Rendered above the box when given; the caller owns the layout otherwise.
   label?: string;
+  // The box's name for screen readers when no label is shown above it.
+  ariaLabel?: string;
   required?: boolean;
 }) {
   const thai = formatThaiDay(value);
@@ -27,6 +30,7 @@ export default function DateField({
       {label && <label className="block text-sm text-slate-600 mb-1">{label}</label>}
       <input
         type="date"
+        aria-label={ariaLabel ?? label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={className}

@@ -404,6 +404,7 @@ export default function CarriedDebtsPanel() {
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-100 text-sm">
         <select
+          aria-label="เดือน"
           value={month}
           onChange={(e) => setMonth(e.target.value)}
           className="border border-slate-300 rounded-md px-2 py-1.5 bg-white"
@@ -436,6 +437,7 @@ export default function CarriedDebtsPanel() {
         ))}
         <input
           type="search"
+          aria-label="ค้นหาหนี้ยกมา"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="ค้นหา ชื่อ เลขสมาชิก หน่วย เลขบัญชี"
@@ -888,18 +890,21 @@ export default function CarriedDebtsPanel() {
                             type="number"
                             inputMode="decimal"
                             step="0.01"
+                            aria-label="ยอดชำระเงินสด"
                             value={cashAmount}
                             onChange={(e) => setCashAmount(e.target.value)}
                             className="border border-slate-300 rounded px-2 py-1 text-xs w-24"
                           />
                           <span className="text-xs text-slate-500">วันที่</span>
                           <DateField
+                            ariaLabel="วันที่รับเงินสด"
                             value={cashDate}
                             onChange={setCashDate}
                             className="border border-slate-300 rounded px-2 py-1 text-xs"
                           />
                           <input
                             type="text"
+                            aria-label="หมายเหตุการชำระเงินสด"
                             value={cashNote}
                             onChange={(e) => setCashNote(e.target.value)}
                             placeholder="หมายเหตุ (ถ้ามี)"

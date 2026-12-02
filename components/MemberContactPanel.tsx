@@ -1,5 +1,6 @@
 "use client";
 
+import MaskedPhone from "@/components/MaskedPhone";
 import { useCallback, useEffect, useState } from "react";
 import { MemberRosterEntry } from "@/lib/types";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -467,10 +468,11 @@ export default function MemberContactPanel() {
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         className="border border-slate-300 rounded px-2 py-1 text-sm w-32 font-mono"
+                        aria-label="เบอร์โทร"
                         placeholder="0812345678"
                       />
                     ) : (
-                      member.phone ?? "—"
+                      <MaskedPhone phone={member.phone} />
                     )}
                   </td>
                   <td className="px-4 py-2">

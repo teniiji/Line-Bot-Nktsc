@@ -20,3 +20,13 @@ export function parsePhone(raw: string | null | undefined): string | null {
   if (digits.length === 9) return `0${digits}`;
   return null;
 }
+
+// A phone number with its middle hidden, for screens other people may see:
+// "0931234923" → "093-xxx-4923". Only the last four digits and the
+// operator prefix stay; anything too short to mask is hidden entirely.
+export function maskPhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 7) return "xxx";
+  return `${digits.slice(0, 3)}-xxx-${digits.slice(-4)}`;
+}

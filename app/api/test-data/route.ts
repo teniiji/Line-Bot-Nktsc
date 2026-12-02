@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isTestMemberNumber, TEST_MEMBER_PREFIX } from "@/lib/testData";
 
 export const dynamic = "force-dynamic";
 
@@ -38,16 +39,22 @@ function buildWheres(memberNumber: string, lineUserIds: string[]) {
   return { byNumberOrUser, byUser };
 }
 
-function parseMemberNumber(request: NextRequest): string | null {
+// A test member number, or the response refusing the request.
+function parseMemberNumber(request: NextRequest): string | NextResponse {
   const memberNumber = request.nextUrl.searchParams.get("memberNumber")?.trim();
-  return memberNumber ? memberNumber : null;
+  if (!memberNumber) return NextResponse.json({ error: "ต้องระบุเลขสมาชิก" }, { status: 400 });
+  if (!isTestMemberNumber(memberNumber)) {
+    return NextResponse.json(
+      { error: `ใช้ได้เฉพาะเลขสมาชิกทดสอบที่ขึ้นต้นด้วย ${TEST_MEMBER_PREFIX} เท่านั้น — ไม่ลบข้อมูลของสมาชิกจริง` },
+      { status: 403 }
+    );
+  }
+  return memberNumber;
 }
 
 export async function GET(request: NextRequest) {
   const memberNumber = parseMemberNumber(request);
-  if (!memberNumber) {
-    return NextResponse.json({ error: "ต้องระบุเลขสมาชิก" }, { status: 400 });
-  }
+  if (memberNumber instanceof NextResponse) return memberNumber;
 
   const lineUserIds = await relatedLineUserIds(memberNumber);
   const { byNumberOrUser, byUser } = buildWheres(memberNumber, lineUserIds);
@@ -79,9 +86,7 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   const memberNumber = parseMemberNumber(request);
-  if (!memberNumber) {
-    return NextResponse.json({ error: "ต้องระบุเลขสมาชิก" }, { status: 400 });
-  }
+  if (memberNumber instanceof NextResponse) return memberNumber;
 
   const lineUserIds = await relatedLineUserIds(memberNumber);
   const { byNumberOrUser, byUser } = buildWheres(memberNumber, lineUserIds);

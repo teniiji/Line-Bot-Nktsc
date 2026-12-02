@@ -1,5 +1,6 @@
 "use client";
 
+import MaskedPhone from "@/components/MaskedPhone";
 import { useCallback, useEffect, useState } from "react";
 import { ServiceRequestLogEntry } from "@/lib/types";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -118,6 +119,7 @@ export default function ServiceRequestsPanel() {
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
         <h2 className="font-semibold">ทะเบียนคำขอบริการ (ส่งต่อถึงเจ้าหน้าที่)</h2>
         <select
+          aria-label="สถานะ"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           className="text-sm border border-slate-300 rounded px-2 py-1.5"
@@ -192,7 +194,7 @@ export default function ServiceRequestsPanel() {
                     {entry.department ?? "—"}
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap text-slate-500">
-                    {entry.phone ?? "—"}
+                    <MaskedPhone phone={entry.phone} />
                   </td>
                   <td className="px-4 py-2">
                     <span
