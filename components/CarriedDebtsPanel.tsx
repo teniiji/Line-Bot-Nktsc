@@ -1,5 +1,6 @@
 "use client";
 
+import Pager from "@/components/Pager";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CarriedDebtCandidateRow,
@@ -40,6 +41,7 @@ const STATUS_CLASS: Record<string, string> = {
 };
 // Still owing first — that is who this tab exists to chase.
 const STATUS_ORDER: Record<string, number> = { unpaid: 0, overpaid: 1, paid: 2 };
+const PAGE_SIZE = 50;
 
 const outstandingOf = (debt: CarriedDebtRow) =>
   Math.max(0, Math.round((debt.amount - debt.amountPaid) * 100) / 100);
@@ -71,6 +73,10 @@ export default function CarriedDebtsPanel() {
   const [month, setMonth] = useState("");
   const [status, setStatus] = useState("unpaid");
   const [search, setSearch] = useState("");
+  // A month's carried debts run to hundreds of rows: shown a page at a time,
+  // back to the first whenever what is listed changes.
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [month, status, search]);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const [cashAmount, setCashAmount] = useState("");
@@ -182,6 +188,9 @@ export default function CarriedDebtsPanel() {
         stripHonorific(a.name).localeCompare(stripHonorific(b.name), "th") ||
         a.sourceLabel.localeCompare(b.sourceLabel, "th")
     );
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const totals = {
     carried: Math.round(inMonth.reduce((s, d) => s + d.amount, 0) * 100) / 100,
     paid: Math.round(inMonth.reduce((s, d) => s + d.amountPaid, 0) * 100) / 100,
@@ -629,7 +638,7 @@ export default function CarriedDebtsPanel() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((debt) => (
+              {pageRows.map((debt) => (
                 <Fragment key={debt.id}>
                   <tr
                     onClick={() => open(debt)}
@@ -929,6 +938,7 @@ export default function CarriedDebtsPanel() {
               ))}
             </tbody>
           </table>
+          <Pager page={currentPage} pageSize={PAGE_SIZE} total={shown.length} onPage={setPage} />
         </div>
       )}
     </section>
