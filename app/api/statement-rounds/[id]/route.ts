@@ -17,14 +17,23 @@ import { splitFingerprint } from "@/lib/unitPayer";
 import { isUnitRemittance, unitRemittanceByMember } from "@/lib/unitRemittance";
 import { summarizeStatementFiles } from "@/lib/roundStatementFiles";
 import { transferOrigins, type Person } from "@/lib/transferOrigin";
+import { createServerTimer } from "@/lib/serverTiming";
 
 export const dynamic = "force-dynamic";
+
+// Above this, the stage breakdown is also written to the Vercel log so a slow
+// open can be looked at afterwards, not only by whoever had DevTools open.
+const SLOW_LOG_MS = 2000;
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  // Where the time goes on this route — see lib/serverTiming.ts. Read it in
+  // DevTools › Network › Timing; opens slower than SLOW_LOG_MS also log it.
+  const timer = createServerTimer();
   const round = await prisma.statementRound.findUnique({ where: { id: params.id } });
+  timer.mark("round");
   if (!round) {
     return NextResponse.json({ error: "ไม่พบรอบนี้" }, { status: 404 });
   }
@@ -42,6 +51,8 @@ export async function GET(
       orderBy: { transferredAt: "desc" },
     }),
   ]);
+
+  timer.mark("members_transfers");
 
   // A line whose whole amount went to a carried debt has been placed, just
   // not in this round — it is no longer anyone's work here.
@@ -73,6 +84,7 @@ export async function GET(
         select: { memberNumber: true },
       })
     : [];
+  timer.mark("owners_bindings");
   const inRoster = new Set(boundRoster.map((m) => m.memberNumber));
   const onRoundNumbers = new Set(members.map((m) => m.memberNumber));
 
@@ -119,6 +131,7 @@ export async function GET(
       ]);
     }
   }
+  timer.mark("account_directory");
   // What units passed on for each member, to set beside their deduction
   // result (lib/unitRemittance.ts).
   const remittedFor = unitRemittanceByMember(transfers);
@@ -170,6 +183,7 @@ export async function GET(
           select: { memberNumber: true, amount: true, date: true, category: true },
         })
       : [];
+  timer.mark("slips");
   const hints = matchSlipHints(
     transfers.map((t) => ({
       id: t.id,
@@ -205,6 +219,7 @@ export async function GET(
         select: { id: true, label: true },
       })
     : [];
+  timer.mark("twins");
   const labelByRound = new Map(otherRounds.map((r) => [r.id, r.label]));
   const doubles = countedElsewhere(
     transfers.map((t) => ({ id: t.id, fingerprint: t.fingerprint, counts: counts(t) })),
@@ -258,6 +273,7 @@ export async function GET(
         })
       : Promise.resolve([]),
   ]);
+  timer.mark("cross_round");
   const crossPairs = [
     ...pairStandIns(standInsElsewhere, myReal).map(({ bridge, real }) => ({ id: real.id, roundId: bridge.roundId })),
     ...pairStandIns(myStandIns, realElsewhere).map(({ bridge, real }) => ({ id: bridge.id, roundId: real.roundId })),
@@ -280,6 +296,7 @@ export async function GET(
 
   // Which unit a share came from, on rows that are only part of a bank line.
   const origins = await splitOriginsFor(round.id, transfers);
+  timer.mark("split_origins");
 
   // Who a hand-placed transfer came from (lib/transferOrigin.ts): the account
   // holder, by this round's own list first and the directory second.
@@ -304,6 +321,7 @@ export async function GET(
         select: { memberNumber: true, memberName: true },
       })
     : [];
+  timer.mark("names");
   const rosterName = new Map(rosterNames.map((r) => [memberNumberKey(r.memberNumber) ?? r.memberNumber, r.memberName]));
   const personOf = (memberNumber: string, fallbackName: string | null = null): Person => {
     const key = memberNumberKey(memberNumber) ?? memberNumber;
@@ -338,6 +356,7 @@ export async function GET(
         select: { id: true, account: true, fingerprint: true },
       })
     : [];
+  timer.mark("whole_lines");
   const recordedLineOf = new Map(wholeLines.map((l) => [`${l.account}|line:${l.fingerprint}`, l.id]));
 
   const withHints = transfers.map((t) => ({
@@ -410,6 +429,7 @@ export async function GET(
       if (p.fingerprint) carriedOfLine.set(p.fingerprint, p._sum.amount ?? 0);
     }
   }
+  timer.mark("recordings");
   const recordingRows = recordings.flatMap((r) => {
     const line = lineById.get(r.statementLineId as string);
     const memberNumber = roundNumberByKey.get(memberNumberKey(r.memberNumber) ?? "");
@@ -481,6 +501,7 @@ export async function GET(
       : []
     ).map((r) => [r.id, r.label])
   );
+  timer.mark("other_month");
   const otherMonth = otherMonthRecordings(
     otherRows,
     otherBridged.map((t) => ({ fingerprint: t.fingerprint, roundLabel: otherRoundLabel.get(t.roundId) ?? "" })),
@@ -495,20 +516,24 @@ export async function GET(
   // Shares of a unit's lump transfer divided on the daily page that this
   // round does not hold — see lib/splitSharesOutside.ts.
   const shareSpellings = [...new Set([...memberKeys, ...roundNumberByKey.values()])];
-  const splitRows: Awaited<ReturnType<typeof prisma.statementLineSplit.findMany>> = [];
-  for (let i = 0; i < shareSpellings.length; i += CHUNK) {
-    splitRows.push(
-      ...(await prisma.statementLineSplit.findMany({
-        where: { memberNumber: { in: shareSpellings.slice(i, i + CHUNK) } },
-      }))
-    );
-  }
+  // One query, not one per thousand spellings. Chunked (~15 queries for a
+  // late-year round) this stage measured 2.7–3.0s on พ.ย. 2569 even sent
+  // together — the pooled connection runs them one at a time, and each paid
+  // for its own pass over the table. ~15k values is well inside Postgres's
+  // and Prisma's parameter limits.
+  const splitRows = shareSpellings.length
+    ? await prisma.statementLineSplit.findMany({
+        where: { memberNumber: { in: shareSpellings } },
+      })
+    : [];
+  timer.mark("shares_rows");
   const splitLines = splitRows.length
     ? await prisma.statementLine.findMany({
         where: { id: { in: [...new Set(splitRows.map((r) => r.lineId))] } },
         select: { id: true, fingerprint: true, postedAt: true, amount: true },
       })
     : [];
+  timer.mark("shares_lines");
   const splitLineById = new Map(splitLines.map((l) => [l.id, l]));
   const shares = splitRows.flatMap((r) => {
     const line = splitLineById.get(r.lineId);
@@ -535,6 +560,7 @@ export async function GET(
         select: { fingerprint: true, roundId: true },
       })
     : [];
+  timer.mark("shares_placed");
   const shareRoundIds = [...new Set(sharePlaced.map((p) => p.roundId).filter((id) => !otherRoundLabel.has(id)))];
   if (shareRoundIds.length) {
     for (const r of await prisma.statementRound.findMany({
@@ -553,10 +579,15 @@ export async function GET(
       })
     ).map((p) => [p.id, p.name])
   );
+  timer.mark("shares_payers");
+  // By id, not splitRows.find per share: both lists run to thousands on a
+  // late-year round, and the scan grew with every month of unit splits.
+  const splitRowById = new Map(splitRows.map((r) => [r.id, r]));
   for (const share of shares) {
-    const row = splitRows.find((r) => r.id === share.splitId);
+    const row = splitRowById.get(share.splitId);
     if (!share.payerName && row?.payerId) share.payerName = payerNames.get(row.payerId) ?? null;
   }
+  timer.mark("shares_build");
   const outsideShares = splitSharesOutside(
     shares,
     sharePlaced,
@@ -590,6 +621,7 @@ export async function GET(
       }
     });
   }
+  timer.mark("elsewhere");
   const recordedOutside = [...sameMonth, ...otherMonth, ...outsideShares];
   // Parts staff booked under another category (lib/recordingAside.ts).
   const asideRows = recordedOutside.length
@@ -599,6 +631,7 @@ export async function GET(
         orderBy: { createdAt: "asc" },
       })
     : [];
+  timer.mark("asides");
   const recordedOutsideWithAsides = recordedOutside.map((r) => ({
     ...r,
     asides: asideRows
@@ -606,7 +639,9 @@ export async function GET(
       .map((a) => ({ id: a.id, amount: a.amount, category: a.category })),
   }));
 
-  return NextResponse.json({
+  timer.mark("assemble");
+
+  const body = JSON.stringify({
     round,
     data: membersWithAccounts,
     unmatched,
@@ -625,6 +660,21 @@ export async function GET(
     totals: {
       ...totals,
       outstanding: Math.round((totals.due - totals.paid) * 100) / 100,
+    },
+  });
+  timer.mark("json");
+
+  if (timer.totalMs() > SLOW_LOG_MS) {
+    console.warn(
+      `[statement-rounds GET] ${round.label}: ${Math.round(timer.totalMs())}ms, ` +
+        `${members.length} members, ${transfers.length} transfers, ${Math.round(body.length / 1024)}KB — ${timer.summary()}`
+    );
+  }
+
+  return new NextResponse(body, {
+    headers: {
+      "Content-Type": "application/json",
+      "Server-Timing": timer.header(),
     },
   });
 }
