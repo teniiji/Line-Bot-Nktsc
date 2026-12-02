@@ -105,10 +105,25 @@ export function otherMonthRecordings(
   realTransfers: (RoundTransferRef & { roundLabel: string })[]
 ): UnbridgedRecording[] {
   const bridgedIn = new Map(bridged.map((b) => [b.fingerprint, b.roundLabel]));
+  // Grouped by account and day once, rather than every recording walking
+  // every transfer: on พ.ย. 2569 that was thousands × thousands of pairs,
+  // each turning both dates into strings, and it cost the round view ~5s.
+  // Within a group the transfers keep their original order, so the one
+  // found is the same one realTransfers.find would have returned.
+  const byAccountDay = new Map<string, (RoundTransferRef & { roundLabel: string })[]>();
+  for (const t of realTransfers) {
+    if (t.transferredAt === null) continue;
+    const key = `${t.accountNumber}|${t.transferredAt.toISOString().slice(0, 10)}`;
+    const group = byAccountDay.get(key);
+    if (group) group.push(t);
+    else byAccountDay.set(key, [t]);
+  }
   return recorded.map((r) => {
     const covering =
       r.senderAccount && r.postedAt
-        ? realTransfers.find((t) => coveredByRealTransfer([t], r.senderAccount as string, r.amount, r.postedAt as Date))
+        ? byAccountDay
+            .get(`${r.senderAccount}|${r.postedAt.toISOString().slice(0, 10)}`)
+            ?.find((t) => coveredByRealTransfer([t], r.senderAccount as string, r.amount, r.postedAt as Date))
         : undefined;
     const countedIn = bridgedIn.get(`line:${r.lineFingerprint}`) ?? covering?.roundLabel ?? null;
     return {
