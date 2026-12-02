@@ -219,6 +219,7 @@ export default function LoanSchedulePanel() {
               <div>
                 <label className="block text-sm text-slate-600 mb-1">เงินต้น (บาท)</label>
                 <input
+                  aria-label="เงินต้น (บาท)"
                   inputMode="decimal"
                   className={inputClass}
                   value={inputs.principal}
@@ -228,6 +229,7 @@ export default function LoanSchedulePanel() {
               <div>
                 <label className="block text-sm text-slate-600 mb-1">ดอกเบี้ย (% ต่อปี)</label>
                 <input
+                  aria-label="ดอกเบี้ย (% ต่อปี)"
                   inputMode="decimal"
                   className={inputClass}
                   value={inputs.rate}
@@ -251,6 +253,7 @@ export default function LoanSchedulePanel() {
               <div>
                 <label className="block text-sm text-slate-600 mb-1">จำนวนงวด (เดือน)</label>
                 <input
+                  aria-label="จำนวนงวด (เดือน)"
                   inputMode="numeric"
                   className={inputClass}
                   value={inputs.months}
@@ -261,6 +264,7 @@ export default function LoanSchedulePanel() {
               <div>
                 <label className="block text-sm text-slate-600 mb-1">ยอดชำระต่องวด (บาท)</label>
                 <input
+                  aria-label="ยอดชำระต่องวด (บาท)"
                   inputMode="decimal"
                   className={inputClass}
                   value={inputs.payment}

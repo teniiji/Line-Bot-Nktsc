@@ -274,7 +274,7 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-slate-500">ปีกรมธรรม์ประกันชีวิตสิ้นสุดทุกวันที่ (เดือน-วัน)</span>
-          <input value={yearEndInput} onChange={(e) => setYearEndInput(e.target.value)} placeholder="03-31" className={`${input} w-24`} />
+          <input aria-label="วันสิ้นปีกรมธรรม์ (เดือน-วัน)" value={yearEndInput} onChange={(e) => setYearEndInput(e.target.value)} placeholder="03-31" className={`${input} w-24`} />
           <button type="button" onClick={saveYearEnd} className="px-2 py-1 text-xs rounded border border-slate-300 hover:bg-slate-50">
             บันทึก
           </button>
@@ -322,20 +322,20 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
 
       <section className="bg-white rounded-lg shadow p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={input} />
-          <select value={product} onChange={(e) => setProduct(e.target.value)} className={input}>
+          <input type="month" aria-label="เดือน" value={month} onChange={(e) => setMonth(e.target.value)} className={input} />
+          <select aria-label="ผลิตภัณฑ์" value={product} onChange={(e) => setProduct(e.target.value)} className={input}>
             <option value="">ทุกรายการ</option>
             {Object.entries(ENROLLMENT_PRODUCTS).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
             ))}
           </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className={input}>
+          <select aria-label="สถานะ" value={status} onChange={(e) => setStatus(e.target.value)} className={input}>
             <option value="">ทุกสถานะ</option>
             {Object.entries(STATUSES).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
             ))}
           </select>
-          <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="ค้นหาเลขสมาชิก / ชื่อ" className={`${input} w-56`} />
+          <input aria-label="ค้นหาเลขสมาชิก / ชื่อ" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="ค้นหาเลขสมาชิก / ชื่อ" className={`${input} w-56`} />
           <button type="button" onClick={exportCsv} disabled={rows.length === 0} className="ml-auto px-3 py-1.5 text-sm rounded border border-slate-300 hover:bg-slate-50 disabled:opacity-40">
             ส่งออก CSV ({rows.length})
           </button>

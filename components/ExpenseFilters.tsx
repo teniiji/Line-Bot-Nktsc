@@ -91,6 +91,7 @@ export default function ExpenseFilters({
       <div>
         <input
           type="search"
+          aria-label="ค้นหาธุรกรรม"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           placeholder="🔍 ค้นหา ชื่อ เลขสมาชิก เลขบัญชี เลขอ้างอิง จำนวนเงิน"
@@ -142,6 +143,7 @@ export default function ExpenseFilters({
         <div className="w-full sm:w-auto">
           <label className="block text-sm text-slate-600 mb-1">หมวดหมู่</label>
           <select
+            aria-label="หมวดหมู่"
             value={filters.category}
             onChange={(e) => onChange({ ...filters, category: e.target.value })}
             className="w-full sm:w-auto border border-slate-300 rounded px-3 py-2"
@@ -157,6 +159,7 @@ export default function ExpenseFilters({
         <div className="w-full sm:w-auto">
           <label className="block text-sm text-slate-600 mb-1">สถานะยืนยันตัวตน</label>
           <select
+            aria-label="สถานะยืนยันตัวตน"
             value={filters.verified}
             onChange={(e) => onChange({ ...filters, verified: e.target.value })}
             className="w-full sm:w-auto border border-slate-300 rounded px-3 py-2"

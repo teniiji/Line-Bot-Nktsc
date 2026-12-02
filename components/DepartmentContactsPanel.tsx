@@ -122,6 +122,7 @@ export default function DepartmentContactsPanel() {
         <div>
           <label className="block text-xs text-slate-500 mb-1">แผนก</label>
           <select
+            aria-label="แผนก"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
             className="border border-slate-300 rounded px-2 py-1.5 text-sm"
@@ -136,6 +137,7 @@ export default function DepartmentContactsPanel() {
         <div>
           <label className="block text-xs text-slate-500 mb-1">ชื่อเจ้าหน้าที่ (ไม่บังคับ)</label>
           <input
+            aria-label="ชื่อเจ้าหน้าที่ (ไม่บังคับ)"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}

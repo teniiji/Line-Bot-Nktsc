@@ -188,6 +188,7 @@ export default function BotConversationsPanel() {
         </select>
         <input
           type="search"
+          aria-label="ค้นหาบทสนทนา"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="ค้นหาชื่อ เลขสมาชิก หรือข้อความ"

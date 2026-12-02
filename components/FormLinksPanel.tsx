@@ -134,6 +134,7 @@ export default function FormLinksPanel() {
         <div>
           <label className="block text-xs text-slate-500 mb-1">key</label>
           <input
+            aria-label="key"
             type="text"
             value={newKey}
             onChange={(e) => setNewKey(e.target.value)}
@@ -144,6 +145,7 @@ export default function FormLinksPanel() {
         <div className="min-w-[180px]">
           <label className="block text-xs text-slate-500 mb-1">ชื่อแบบฟอร์ม</label>
           <input
+            aria-label="ชื่อแบบฟอร์ม"
             type="text"
             value={newLabel}
             onChange={(e) => setNewLabel(e.target.value)}
@@ -154,6 +156,7 @@ export default function FormLinksPanel() {
         <div className="flex-1 min-w-[220px]">
           <label className="block text-xs text-slate-500 mb-1">ลิงก์</label>
           <input
+            aria-label="ลิงก์"
             type="text"
             value={newUrl}
             onChange={(e) => setNewUrl(e.target.value)}
