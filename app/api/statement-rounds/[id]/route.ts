@@ -516,20 +516,28 @@ export async function GET(
   // Shares of a unit's lump transfer divided on the daily page that this
   // round does not hold — see lib/splitSharesOutside.ts.
   const shareSpellings = [...new Set([...memberKeys, ...roundNumberByKey.values()])];
-  const splitRows: Awaited<ReturnType<typeof prisma.statementLineSplit.findMany>> = [];
+  // The chunks do not depend on each other, so they go out together rather
+  // than one after another — a round's members spelled both ways is ~15 of
+  // them. A split row matches exactly one spelling, so no row comes back twice.
+  const spellingChunks: string[][] = [];
   for (let i = 0; i < shareSpellings.length; i += CHUNK) {
-    splitRows.push(
-      ...(await prisma.statementLineSplit.findMany({
-        where: { memberNumber: { in: shareSpellings.slice(i, i + CHUNK) } },
-      }))
-    );
+    spellingChunks.push(shareSpellings.slice(i, i + CHUNK));
   }
+  const splitRows = (
+    await Promise.all(
+      spellingChunks.map((chunk) =>
+        prisma.statementLineSplit.findMany({ where: { memberNumber: { in: chunk } } })
+      )
+    )
+  ).flat();
+  timer.mark("shares_rows");
   const splitLines = splitRows.length
     ? await prisma.statementLine.findMany({
         where: { id: { in: [...new Set(splitRows.map((r) => r.lineId))] } },
         select: { id: true, fingerprint: true, postedAt: true, amount: true },
       })
     : [];
+  timer.mark("shares_lines");
   const splitLineById = new Map(splitLines.map((l) => [l.id, l]));
   const shares = splitRows.flatMap((r) => {
     const line = splitLineById.get(r.lineId);
@@ -556,6 +564,7 @@ export async function GET(
         select: { fingerprint: true, roundId: true },
       })
     : [];
+  timer.mark("shares_placed");
   const shareRoundIds = [...new Set(sharePlaced.map((p) => p.roundId).filter((id) => !otherRoundLabel.has(id)))];
   if (shareRoundIds.length) {
     for (const r of await prisma.statementRound.findMany({
@@ -574,11 +583,15 @@ export async function GET(
       })
     ).map((p) => [p.id, p.name])
   );
+  timer.mark("shares_payers");
+  // By id, not splitRows.find per share: both lists run to thousands on a
+  // late-year round, and the scan grew with every month of unit splits.
+  const splitRowById = new Map(splitRows.map((r) => [r.id, r]));
   for (const share of shares) {
-    const row = splitRows.find((r) => r.id === share.splitId);
+    const row = splitRowById.get(share.splitId);
     if (!share.payerName && row?.payerId) share.payerName = payerNames.get(row.payerId) ?? null;
   }
-  timer.mark("shares");
+  timer.mark("shares_build");
   const outsideShares = splitSharesOutside(
     shares,
     sharePlaced,
