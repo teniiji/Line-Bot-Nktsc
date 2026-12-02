@@ -516,20 +516,16 @@ export async function GET(
   // Shares of a unit's lump transfer divided on the daily page that this
   // round does not hold — see lib/splitSharesOutside.ts.
   const shareSpellings = [...new Set([...memberKeys, ...roundNumberByKey.values()])];
-  // The chunks do not depend on each other, so they go out together rather
-  // than one after another — a round's members spelled both ways is ~15 of
-  // them. A split row matches exactly one spelling, so no row comes back twice.
-  const spellingChunks: string[][] = [];
-  for (let i = 0; i < shareSpellings.length; i += CHUNK) {
-    spellingChunks.push(shareSpellings.slice(i, i + CHUNK));
-  }
-  const splitRows = (
-    await Promise.all(
-      spellingChunks.map((chunk) =>
-        prisma.statementLineSplit.findMany({ where: { memberNumber: { in: chunk } } })
-      )
-    )
-  ).flat();
+  // One query, not one per thousand spellings. Chunked (~15 queries for a
+  // late-year round) this stage measured 2.7–3.0s on พ.ย. 2569 even sent
+  // together — the pooled connection runs them one at a time, and each paid
+  // for its own pass over the table. ~15k values is well inside Postgres's
+  // and Prisma's parameter limits.
+  const splitRows = shareSpellings.length
+    ? await prisma.statementLineSplit.findMany({
+        where: { memberNumber: { in: shareSpellings } },
+      })
+    : [];
   timer.mark("shares_rows");
   const splitLines = splitRows.length
     ? await prisma.statementLine.findMany({
