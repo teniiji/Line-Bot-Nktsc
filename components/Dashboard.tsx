@@ -7,6 +7,8 @@ import { downloadExpensesCsv } from "@/lib/csv";
 import ExpenseForm, { ExpenseFormData } from "@/components/ExpenseForm";
 import ExpenseFilters, { Filters } from "@/components/ExpenseFilters";
 import { cooperativeToday } from "@/lib/cooperativeClock";
+import type { TabBadgeCounts } from "@/lib/tabBadges";
+import type { TabBadge } from "@/components/Tabs";
 import ExpenseList from "@/components/ExpenseList";
 import LineUsersPanel from "@/components/LineUsersPanel";
 import MemberContactPanel from "@/components/MemberContactPanel";
@@ -50,7 +52,47 @@ const EMPTY_SUMMARY: ExpenseSummary = {
   monthlyTrend: [],
 };
 
+// The tabs in four groups, so the row fits on one screen as tabs are added.
+const TAB_GROUPS = [
+  { id: "money", label: "การเงิน" },
+  { id: "deductions", label: "รายการหักและผ่อนชำระ" },
+  { id: "insurance", label: "ประกัน" },
+  { id: "bot", label: "บอทและตั้งค่า" },
+];
+
+// How often the numbers on the tabs are counted again while the page is open.
+const BADGE_REFRESH_MS = 60_000;
+
+function useTabBadges() {
+  const [counts, setCounts] = useState<TabBadgeCounts | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      fetch("/api/tab-badges")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => live && c && setCounts(c))
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, BADGE_REFRESH_MS);
+    window.addEventListener("focus", load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, []);
+  const days = counts?.windowDays ?? 7;
+  const transactionsBadge: TabBadge | null = counts
+    ? { count: counts.unverifiedTransactions, tone: "amber", title: `รอยืนยันตัวตน (${days} วันล่าสุด)` }
+    : null;
+  const serviceRequestsBadge: TabBadge | null = counts
+    ? { count: counts.failedServiceRequests, tone: "red", title: `ส่งต่อไม่สำเร็จ (${days} วันล่าสุด)` }
+    : null;
+  return { transactionsBadge, serviceRequestsBadge };
+}
+
 export default function Dashboard() {
+  const { transactionsBadge, serviceRequestsBadge } = useTabBadges();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -261,10 +303,12 @@ export default function Dashboard() {
         // The day's money first — it is what staff open the dashboard to work
         // through — then the transactions it becomes, then the round it feeds.
         defaultTab="daily"
+        groups={TAB_GROUPS}
         tabs={[
           {
             id: "daily",
             label: "เงินเข้าประจำวัน",
+            group: "money",
             content: (
               <div className="space-y-6">
                 <DailyReconcilePanel />
@@ -274,6 +318,8 @@ export default function Dashboard() {
           {
             id: "transactions",
             label: "ธุรกรรม",
+            group: "money",
+            badge: transactionsBadge,
             content: (
               <div className="space-y-6">
                 <PendingTransactionsPanel />
@@ -322,6 +368,7 @@ export default function Dashboard() {
           {
             id: "statement",
             label: "เทียบ Statement",
+            group: "money",
             content: (
               <div className="space-y-6">
                 <StatementReconcilePanel />
@@ -331,16 +378,20 @@ export default function Dashboard() {
           {
             id: "service-requests",
             label: "คำขอบริการ",
+            group: "bot",
+            badge: serviceRequestsBadge,
             content: <ServiceRequestsPanel />,
           },
           {
             id: "carried-debts",
             label: "ชำระข้ามเดือน",
+            group: "money",
             content: <CarriedDebtsPanel />,
           },
           {
             id: "deductions",
             label: "รายการหัก",
+            group: "deductions",
             content: (
               <div className="space-y-6">
                 <DeductionRoundsPanel />
@@ -351,21 +402,25 @@ export default function Dashboard() {
           {
             id: "loan-schedule",
             label: "ตารางผ่อนชำระ",
+            group: "deductions",
             content: <LoanSchedulePanel />,
           },
           {
             id: "coverage",
             label: "ประกันและหลักประกัน",
+            group: "insurance",
             content: <CoveragePanel />,
           },
           {
             id: "enrollment",
             label: "สมัครประกัน/ฌาปนกิจ",
+            group: "insurance",
             content: <EnrollmentPanel />,
           },
           {
             id: "settings",
             label: "ตั้งค่าระบบ",
+            group: "bot",
             content: (
               <CollapsibleSections
                 defaultOpen={["switches"]}
@@ -438,6 +493,7 @@ export default function Dashboard() {
           {
             id: "bot-conversations",
             label: "บทสนทนาบอท",
+            group: "bot",
             content: <BotConversationsPanel />,
           },
         ]}
