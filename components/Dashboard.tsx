@@ -37,6 +37,9 @@ import UnitPayersPanel from "@/components/UnitPayersPanel";
 import OutOfProvincePanel from "@/components/OutOfProvincePanel";
 import LineGroupsPanel from "@/components/LineGroupsPanel";
 import MemberBankAccountsPanel from "@/components/MemberBankAccountsPanel";
+import StaffPanel from "@/components/StaffPanel";
+import AuditLogPanel from "@/components/AuditLogPanel";
+import UserMenu from "@/components/UserMenu";
 import LoanSchedulePanel from "@/components/LoanSchedulePanel";
 import CoveragePanel from "@/components/CoveragePanel";
 import EnrollmentPanel from "@/components/EnrollmentPanel";
@@ -278,13 +281,16 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl sm:text-3xl font-bold">
-          สหกรณ์ออมทรัพย์ครูหนองคาย จำกัด
-        </h1>
-        <p className="text-slate-500">
-          แดชบอร์ดเจ้าหน้าที่ — ธุรกรรมสมาชิกผ่าน LINE Bot, คิวตรวจสอบตัวตน และทะเบียนคำขอบริการ
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold">
+            สหกรณ์ออมทรัพย์ครูหนองคาย จำกัด
+          </h1>
+          <p className="text-slate-500">
+            แดชบอร์ดเจ้าหน้าที่ — ธุรกรรมสมาชิกผ่าน LINE Bot, คิวตรวจสอบตัวตน และทะเบียนคำขอบริการ
+          </p>
+        </div>
+        <UserMenu />
       </header>
 
       {actionError && (
@@ -483,6 +489,17 @@ export default function Dashboard() {
                         <UnitPayersPanel />
                         <OutOfProvincePanel />
                         <MemberBankAccountsPanel />
+                      </>
+                    ),
+                  },
+                  {
+                    id: "staff",
+                    title: "เจ้าหน้าที่และประวัติการแก้ไข",
+                    hint: "อนุมัติผู้เข้าใช้ด้วย LINE · ใครแก้อะไรเมื่อไร",
+                    content: (
+                      <>
+                        <StaffPanel />
+                        <AuditLogPanel />
                       </>
                     ),
                   },
