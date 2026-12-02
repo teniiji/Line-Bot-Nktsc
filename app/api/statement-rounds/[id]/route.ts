@@ -17,14 +17,23 @@ import { splitFingerprint } from "@/lib/unitPayer";
 import { isUnitRemittance, unitRemittanceByMember } from "@/lib/unitRemittance";
 import { summarizeStatementFiles } from "@/lib/roundStatementFiles";
 import { transferOrigins, type Person } from "@/lib/transferOrigin";
+import { createServerTimer } from "@/lib/serverTiming";
 
 export const dynamic = "force-dynamic";
+
+// Above this, the stage breakdown is also written to the Vercel log so a slow
+// open can be looked at afterwards, not only by whoever had DevTools open.
+const SLOW_LOG_MS = 2000;
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  // Where the time goes on this route — see lib/serverTiming.ts. Read it in
+  // DevTools › Network › Timing; opens slower than SLOW_LOG_MS also log it.
+  const timer = createServerTimer();
   const round = await prisma.statementRound.findUnique({ where: { id: params.id } });
+  timer.mark("round");
   if (!round) {
     return NextResponse.json({ error: "ไม่พบรอบนี้" }, { status: 404 });
   }
@@ -42,6 +51,8 @@ export async function GET(
       orderBy: { transferredAt: "desc" },
     }),
   ]);
+
+  timer.mark("members_transfers");
 
   // A line whose whole amount went to a carried debt has been placed, just
   // not in this round — it is no longer anyone's work here.
@@ -73,6 +84,7 @@ export async function GET(
         select: { memberNumber: true },
       })
     : [];
+  timer.mark("owners_bindings");
   const inRoster = new Set(boundRoster.map((m) => m.memberNumber));
   const onRoundNumbers = new Set(members.map((m) => m.memberNumber));
 
@@ -119,6 +131,7 @@ export async function GET(
       ]);
     }
   }
+  timer.mark("account_directory");
   // What units passed on for each member, to set beside their deduction
   // result (lib/unitRemittance.ts).
   const remittedFor = unitRemittanceByMember(transfers);
@@ -170,6 +183,7 @@ export async function GET(
           select: { memberNumber: true, amount: true, date: true, category: true },
         })
       : [];
+  timer.mark("slips");
   const hints = matchSlipHints(
     transfers.map((t) => ({
       id: t.id,
@@ -205,6 +219,7 @@ export async function GET(
         select: { id: true, label: true },
       })
     : [];
+  timer.mark("twins");
   const labelByRound = new Map(otherRounds.map((r) => [r.id, r.label]));
   const doubles = countedElsewhere(
     transfers.map((t) => ({ id: t.id, fingerprint: t.fingerprint, counts: counts(t) })),
@@ -258,6 +273,7 @@ export async function GET(
         })
       : Promise.resolve([]),
   ]);
+  timer.mark("cross_round");
   const crossPairs = [
     ...pairStandIns(standInsElsewhere, myReal).map(({ bridge, real }) => ({ id: real.id, roundId: bridge.roundId })),
     ...pairStandIns(myStandIns, realElsewhere).map(({ bridge, real }) => ({ id: bridge.id, roundId: real.roundId })),
@@ -280,6 +296,7 @@ export async function GET(
 
   // Which unit a share came from, on rows that are only part of a bank line.
   const origins = await splitOriginsFor(round.id, transfers);
+  timer.mark("split_origins");
 
   // Who a hand-placed transfer came from (lib/transferOrigin.ts): the account
   // holder, by this round's own list first and the directory second.
@@ -304,6 +321,7 @@ export async function GET(
         select: { memberNumber: true, memberName: true },
       })
     : [];
+  timer.mark("names");
   const rosterName = new Map(rosterNames.map((r) => [memberNumberKey(r.memberNumber) ?? r.memberNumber, r.memberName]));
   const personOf = (memberNumber: string, fallbackName: string | null = null): Person => {
     const key = memberNumberKey(memberNumber) ?? memberNumber;
@@ -338,6 +356,7 @@ export async function GET(
         select: { id: true, account: true, fingerprint: true },
       })
     : [];
+  timer.mark("whole_lines");
   const recordedLineOf = new Map(wholeLines.map((l) => [`${l.account}|line:${l.fingerprint}`, l.id]));
 
   const withHints = transfers.map((t) => ({
@@ -410,6 +429,7 @@ export async function GET(
       if (p.fingerprint) carriedOfLine.set(p.fingerprint, p._sum.amount ?? 0);
     }
   }
+  timer.mark("recordings");
   const recordingRows = recordings.flatMap((r) => {
     const line = lineById.get(r.statementLineId as string);
     const memberNumber = roundNumberByKey.get(memberNumberKey(r.memberNumber) ?? "");
@@ -481,6 +501,7 @@ export async function GET(
       : []
     ).map((r) => [r.id, r.label])
   );
+  timer.mark("other_month");
   const otherMonth = otherMonthRecordings(
     otherRows,
     otherBridged.map((t) => ({ fingerprint: t.fingerprint, roundLabel: otherRoundLabel.get(t.roundId) ?? "" })),
@@ -557,6 +578,7 @@ export async function GET(
     const row = splitRows.find((r) => r.id === share.splitId);
     if (!share.payerName && row?.payerId) share.payerName = payerNames.get(row.payerId) ?? null;
   }
+  timer.mark("shares");
   const outsideShares = splitSharesOutside(
     shares,
     sharePlaced,
@@ -590,6 +612,7 @@ export async function GET(
       }
     });
   }
+  timer.mark("elsewhere");
   const recordedOutside = [...sameMonth, ...otherMonth, ...outsideShares];
   // Parts staff booked under another category (lib/recordingAside.ts).
   const asideRows = recordedOutside.length
@@ -599,6 +622,7 @@ export async function GET(
         orderBy: { createdAt: "asc" },
       })
     : [];
+  timer.mark("asides");
   const recordedOutsideWithAsides = recordedOutside.map((r) => ({
     ...r,
     asides: asideRows
@@ -606,7 +630,9 @@ export async function GET(
       .map((a) => ({ id: a.id, amount: a.amount, category: a.category })),
   }));
 
-  return NextResponse.json({
+  timer.mark("assemble");
+
+  const body = JSON.stringify({
     round,
     data: membersWithAccounts,
     unmatched,
@@ -625,6 +651,21 @@ export async function GET(
     totals: {
       ...totals,
       outstanding: Math.round((totals.due - totals.paid) * 100) / 100,
+    },
+  });
+  timer.mark("json");
+
+  if (timer.totalMs() > SLOW_LOG_MS) {
+    console.warn(
+      `[statement-rounds GET] ${round.label}: ${Math.round(timer.totalMs())}ms, ` +
+        `${members.length} members, ${transfers.length} transfers, ${Math.round(body.length / 1024)}KB — ${timer.summary()}`
+    );
+  }
+
+  return new NextResponse(body, {
+    headers: {
+      "Content-Type": "application/json",
+      "Server-Timing": timer.header(),
     },
   });
 }

@@ -152,6 +152,9 @@ model Expense {
   // lineUserId-only lookups since it's the leading column, so the old
   // standalone index([lineUserId]) is redundant with this.
   @@index([lineUserId, date])
+  // The round view (GET /api/statement-rounds/[id]) reads a round's members'
+  // slips and daily-page recordings by memberNumber — thousands at a time.
+  @@index([memberNumber])
 }
 
 // Held while one conversation's webhook event is being handled, so two
@@ -875,6 +878,8 @@ model StatementLineSplit {
   createdAt    DateTime @default(now())
 
   @@index([lineId])
+  // Looked up by memberNumber from the round view (shares of unit lines).
+  @@index([memberNumber])
 }
 
 // Staff saying a bank line is not payment toward one carried debt
@@ -1051,6 +1056,13 @@ model StatementTransfer {
   @@unique([roundId, fingerprint])
   @@index([roundId])
   @@index([roundId, account])
+  // The round view (GET /api/statement-rounds/[id]) looks transfers up across
+  // every round by fingerprint (the same payment counted in another round)
+  // and by accountNumber (stand-ins and real rows for one sender). The
+  // indexes above all lead with roundId, so those lookups scanned the whole
+  // table — and got slower every month a round was added.
+  @@index([fingerprint])
+  @@index([accountNumber])
 }
 
 // Every line of every statement staff have uploaded, kept as the bank wrote
@@ -1100,6 +1112,9 @@ model StatementLine {
   @@unique([account, fingerprint])
   @@index([postedAt])
   @@index([channel, postedAt])
+  // The round view finds a recorded row's bank line by fingerprint alone;
+  // the unique index above leads with account so it could not serve that.
+  @@index([fingerprint])
 }
 
 // A รายการหัก or ผลการหัก file uploaded into a round — kept so uploading the
