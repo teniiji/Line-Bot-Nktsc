@@ -513,6 +513,7 @@ export async function GET(
       roundLabel: otherRoundLabel.get(t.roundId) ?? "",
     }))
   );
+  timer.mark("other_month_match");
   // Shares of a unit's lump transfer divided on the daily page that this
   // round does not hold — see lib/splitSharesOutside.ts.
   const shareSpellings = [...new Set([...memberKeys, ...roundNumberByKey.values()])];
