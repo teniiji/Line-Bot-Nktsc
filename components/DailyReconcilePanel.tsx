@@ -1,5 +1,7 @@
 "use client";
 
+import MemberSearchInput from "@/components/MemberSearchInput";
+import { looksLikeName } from "@/lib/memberSearch";
 import { Fragment, createContext, useCallback, useContext, useEffect, useState } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import {
@@ -2788,8 +2790,9 @@ const ActionForm = ({
   // Money that is no member's (a company's deposit, a refund): no member
   // number to give, only what it is.
   const nonMember = mode === "record" && actions.category === NON_MEMBER_CATEGORY;
+  // A name typed to search is not a member number: one must be picked first.
   const ready =
-    (nonMember || actions.memberNumber.trim() !== "") &&
+    (nonMember || (actions.memberNumber.trim() !== "" && !looksLikeName(actions.memberNumber))) &&
     (mode === "bind" ? senderAccount !== null : actions.category !== "" && !detailMissing);
   const submit = () => {
     if (mode === "bind" && senderAccount) actions.onBind(senderAccount);
@@ -2832,16 +2835,15 @@ const ActionForm = ({
             : `${formatAmount(amount)} นี้ เป็นเงินของสมาชิกเลข`}
       </span>
       {!nonMember && (
-      <input
+      <MemberSearchInput
         value={actions.memberNumber}
-        onChange={(e) => actions.setMemberNumber(e.target.value)}
+        onChange={actions.setMemberNumber}
         onKeyDown={(e) => {
           if (e.key === "Escape") actions.close();
           if (e.key === "Enter" && ready) submit();
         }}
-        placeholder="เลขสมาชิก"
         autoFocus
-        className="border border-slate-300 rounded px-2 py-1 w-40 bg-white"
+        className="border border-slate-300 rounded px-2 py-1 w-56 bg-white"
       />
       )}
       {mode === "record" && (
