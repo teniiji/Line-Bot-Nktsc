@@ -74,3 +74,23 @@ export function randomToken(bytes = 16): string {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+// The LINE app's own browser (a link tapped in a chat, or a LIFF app): its
+// user agent ends in "Line/<version>". LINE Login there signs the member of
+// staff in with the account the app is logged in to — no password, no QR.
+export function isLineInAppBrowser(userAgent: string | null | undefined): boolean {
+  return /\sLine\/\d/.test(userAgent ?? "");
+}
+
+// A phone or tablet browser outside LINE, where opening the dashboard in the
+// LINE app is the easier way in.
+export function isMobileBrowser(userAgent: string | null | undefined): boolean {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent ?? "");
+}
+
+// Where a LIFF app (set up in the LINE Login channel, endpoint /login) is
+// reached: https://liff.line.me/<id>. Only a liff.line.me address is used.
+export function liffUrl(env: Record<string, string | undefined> = process.env): string | null {
+  const url = env.LINE_LIFF_URL?.trim();
+  return url && /^https:\/\/liff\.line\.me\/[\w-]+$/.test(url) ? url : null;
+}
