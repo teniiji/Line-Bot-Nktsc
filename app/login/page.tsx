@@ -1,5 +1,7 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { basicAuthEnabled, lineLoginEnabled } from "@/lib/authConfig";
-import { safeNext } from "@/lib/lineLogin";
+import { isLineInAppBrowser, isMobileBrowser, liffUrl, safeNext } from "@/lib/lineLogin";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,16 @@ export default function LoginPage({ searchParams }: { searchParams: { status?: s
   const next = safeNext(searchParams.next);
   const line = lineLoginEnabled();
   const basic = basicAuthEnabled();
+  const loginHref = `/api/auth/line/login${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
+
+  // Inside the LINE app the account is already known: go straight to LINE
+  // Login, which signs in without asking. Not when there is something to
+  // say (waiting for approval, an error, just signed out) — that would loop.
+  const ua = headers().get("user-agent");
+  const inLine = isLineInAppBrowser(ua);
+  if (line && inLine && !searchParams.status) redirect(loginHref);
+  const openInLine = line && !inLine && isMobileBrowser(ua) ? liffUrl() : null;
+
   return (
     <main className="min-h-[70vh] flex items-center justify-center">
       <div className="w-full max-w-sm bg-white rounded-xl shadow p-6 space-y-5">
@@ -34,13 +46,28 @@ export default function LoginPage({ searchParams }: { searchParams: { status?: s
           <p className="text-sm text-slate-500">แดชบอร์ดเจ้าหน้าที่ — เข้าสู่ระบบด้วยบัญชี LINE ของตัวเอง</p>
         </div>
         {message && <p className={`text-sm rounded-lg px-3 py-2 ${TONE[message.tone]}`}>{message.text}</p>}
+        {openInLine && (
+          <a
+            href={openInLine}
+            className="flex items-center justify-center gap-2 w-full rounded-lg bg-[#06C755] hover:bg-[#05b34c] text-white font-semibold py-2.5"
+          >
+            เปิดด้วยแอป LINE (ไม่ต้องใส่รหัส)
+          </a>
+        )}
         {line && (
           <a
-            href={`/api/auth/line/login${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`}
-            className="flex items-center justify-center gap-2 w-full rounded-lg bg-[#06C755] hover:bg-[#05b34c] text-white font-semibold py-2.5"
+            href={loginHref}
+            className={`flex items-center justify-center gap-2 w-full rounded-lg font-semibold py-2.5 ${
+              openInLine ? "border border-[#06C755] text-[#06A848] hover:bg-emerald-50" : "bg-[#06C755] hover:bg-[#05b34c] text-white"
+            }`}
           >
             เข้าสู่ระบบด้วย LINE
           </a>
+        )}
+        {line && !inLine && isMobileBrowser(ua) && !openInLine && (
+          <p className="text-xs text-slate-500">
+            บนมือถือ: ส่งลิงก์หน้านี้ให้ตัวเองในแชท LINE แล้วแตะเปิดในแอป LINE — จะเข้าสู่ระบบได้ทันทีโดยไม่ต้องใส่รหัส
+          </p>
         )}
         {basic && (
           <p className="text-xs text-slate-500 text-center">

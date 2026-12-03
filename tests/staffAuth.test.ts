@@ -113,3 +113,31 @@ describe("auditSummary", () => {
     expect(auditSummary({ action: "deleteMany", count: 3, recordId: null, before: null, after: null })).toBe("");
   });
 });
+
+import { isLineInAppBrowser, isMobileBrowser, liffUrl } from "../lib/lineLogin";
+
+describe("signing in from a phone", () => {
+  const lineIos = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.10.0";
+  const lineAndroid = "Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0 Mobile Safari/537.36 Line/14.10.1/IAB";
+  const chromeAndroid = "Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36";
+  const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
+
+  it("knows the LINE app's own browser", () => {
+    expect(isLineInAppBrowser(lineIos)).toBe(true);
+    expect(isLineInAppBrowser(lineAndroid)).toBe(true);
+    expect(isLineInAppBrowser(chromeAndroid)).toBe(false);
+    expect(isLineInAppBrowser(desktop)).toBe(false);
+    expect(isLineInAppBrowser(null)).toBe(false);
+  });
+
+  it("knows a phone browser", () => {
+    expect(isMobileBrowser(chromeAndroid)).toBe(true);
+    expect(isMobileBrowser(desktop)).toBe(false);
+  });
+
+  it("uses only a liff.line.me address", () => {
+    expect(liffUrl({ LINE_LIFF_URL: "https://liff.line.me/2001234567-AbCdEfGh" })).toBe("https://liff.line.me/2001234567-AbCdEfGh");
+    expect(liffUrl({ LINE_LIFF_URL: "https://evil.example/x" })).toBeNull();
+    expect(liffUrl({})).toBeNull();
+  });
+});
