@@ -377,8 +377,25 @@ export default function LoanCollateralCalculator({ memberNumber }: { memberNumbe
         </p>
       )}
 
+      {/* The one part of this page that goes on paper (print-report in
+          app/globals.css): without it the dashboard's print rule hides
+          everything, and พิมพ์ produced a blank page. The inputs above are
+          form fields, so what they were set to is repeated in a header that
+          only prints. */}
       {detail && result && (
-        <div className="space-y-3">
+        <div className="space-y-3 print-report">
+          <div className="hidden print:block">
+            <p className="font-medium">คำนวณหลักประกันก่อนกู้</p>
+            <p className="text-xs">
+              {LOAN_PRODUCTS[product].label} · วงเงินกู้ใหม่ {baht(money(amount))} บาท · {term} งวด (
+              {LOAN_PRODUCTS[product].rate}%)
+              {money(refinance) > 0 && ` · หักกลบหนี้เดิม ${baht(money(refinance))} บาท`}
+              {money(salary) > 0 && ` · เงินเดือน ${baht(money(salary))} บาท`}
+              {money(otherDeductions) > 0 && ` · หักอื่น ${baht(money(otherDeductions))} บาท/เดือน`}
+              {neverBorrowed && " · ไม่เคยกู้มาก่อน"}
+              {` · พิมพ์ ${new Date().toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}`}
+            </p>
+          </div>
           <p>
             <strong>
               <span className="num">{detail.memberNumber}</span> {detail.name}
@@ -429,7 +446,7 @@ export default function LoanCollateralCalculator({ memberNumber }: { memberNumbe
                   <p className="text-xs text-emerald-800">วงเงินสูงสุดตามสิทธิ</p>
                   <p className="text-lg font-semibold num text-emerald-900">{eligibility.maxAmount != null ? baht(eligibility.maxAmount) : "ไม่มีสิทธิ"}</p>
                   {eligibility.maxAmount != null && eligibility.maxAmount !== money(amount) && (
-                    <button type="button" onClick={() => setAmount(String(eligibility.maxAmount))} className="text-xs text-emerald-800 underline">
+                    <button type="button" onClick={() => setAmount(String(eligibility.maxAmount))} className="text-xs text-emerald-800 underline no-print">
                       ใช้วงเงินนี้
                     </button>
                   )}
@@ -552,7 +569,7 @@ export default function LoanCollateralCalculator({ memberNumber }: { memberNumbe
                 {detail.shares ? `รายงาน ${detail.shares.label} ณ ${thaiDate(detail.shares.asOf)}` : `ไฟล์ปี ${detail.snapshot?.label ?? "—"}`} ·
                 ประกันและฌาปนกิจจากไฟล์ปีรวมการสมัครหลังไฟล์ · ใช้ประกอบการพิจารณาความเสี่ยงกรณีเสียชีวิต ไม่แทนเกณฑ์กู้ตามระเบียบ
               </p>
-              <div className="flex gap-2">
+              <div className="flex gap-2 no-print">
                 <button type="button" onClick={copy} className="px-3 py-1.5 rounded border border-slate-300 hover:bg-slate-50">
                   คัดลอกสรุป
                 </button>
