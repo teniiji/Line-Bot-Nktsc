@@ -557,6 +557,99 @@ const MatchBasis = ({
   );
 };
 
+// A transaction recorded from one of an upload's lines
+// (GET /api/statement-lines/uploads/recordings).
+interface UploadRecording {
+  id: string;
+  lineId: string;
+  kind: "recorded" | "split" | "aside";
+  date: string;
+  amount: number;
+  category: string;
+  description: string | null;
+  memberNumber: string | null;
+  memberFullName: string | null;
+  linePostedAt: string | null;
+  lineAmount: number | null;
+  lineDescription: string | null;
+}
+
+// What was recorded from one upload, listed under its row: whose payments
+// they are, from which bank line, and the way to delete one.
+function UploadRecordings({
+  recordings,
+  error,
+  saving,
+  onRemove,
+}: {
+  recordings: UploadRecording[] | null;
+  error: string | null;
+  saving: boolean;
+  onRemove: (r: UploadRecording) => void;
+}) {
+  if (recordings === null) return <p className="text-xs text-slate-400">กำลังโหลด…</p>;
+  return (
+    <div className="rounded border border-slate-200 bg-white">
+      {error && (
+        <p role="alert" className="px-2 py-1 text-xs text-red-700 bg-red-50">
+          {error}
+        </p>
+      )}
+      {recordings.length === 0 ? (
+        <p className="px-2 py-1.5 text-xs text-slate-400">— ไม่มีรายการที่บันทึกจากไฟล์นี้แล้ว —</p>
+      ) : (
+        <table className="w-full text-xs">
+          <thead className="text-slate-500 text-left">
+            <tr>
+              <th className="px-2 py-1 font-semibold">บรรทัดในไฟล์</th>
+              <th className="px-2 py-1 font-semibold">สมาชิก</th>
+              <th className="px-2 py-1 font-semibold">ประเภท</th>
+              <th className="px-2 py-1 font-semibold text-right">ยอดที่บันทึก</th>
+              <th className="px-2 py-1 font-semibold"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {recordings.map((r) => (
+              <tr key={r.id} className="border-t border-slate-100 align-top">
+                <td className="px-2 py-1">
+                  <span className="num whitespace-nowrap">
+                    {r.linePostedAt ? cooperativeDateTime(new Date(r.linePostedAt)) : "—"}
+                  </span>
+                  {r.lineAmount !== null && (
+                    <span className="num text-slate-500"> · {formatAmount(r.lineAmount)}</span>
+                  )}
+                  {r.lineDescription && <div className="text-slate-400">{r.lineDescription}</div>}
+                </td>
+                <td className="px-2 py-1">
+                  {r.memberNumber && <span className="num">{r.memberNumber} </span>}
+                  {r.memberFullName ?? (r.memberNumber ? "" : <span className="text-slate-400">ไม่ระบุ</span>)}
+                </td>
+                <td className="px-2 py-1">
+                  {r.category}
+                  {r.kind === "split" && <span className="text-slate-500"> (ส่วนแบ่งของยอดที่แบ่ง)</span>}
+                  {r.kind === "aside" && <span className="text-slate-500"> (ส่วนที่แยกออก)</span>}
+                  {r.description && <div className="text-slate-400">{r.description}</div>}
+                </td>
+                <td className="px-2 py-1 num text-right whitespace-nowrap">{formatAmount(r.amount)}</td>
+                <td className="px-2 py-1 text-right whitespace-nowrap">
+                  <button
+                    onClick={() => onRemove(r)}
+                    disabled={saving}
+                    className="text-red-700 hover:underline disabled:opacity-40"
+                    title={r.kind === "split" ? "ยอดที่แบ่งให้หลายคน ยกเลิกได้ทั้งบรรทัดเท่านั้น" : undefined}
+                  >
+                    {r.kind === "split" ? "ยกเลิกการแบ่งทั้งบรรทัด" : "ลบรายการนี้"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 // One upload's row, as the list keys it.
 const uploadKey = (upload: StatementUpload) => `${upload.account}-${upload.sourceFile ?? ""}`;
 
@@ -588,6 +681,11 @@ export default function DailyReconcilePanel() {
   // shown on that upload's own row, where the button is; a success on top of
   // the list, because a moved or deleted upload's row is gone.
   const [uploadRowError, setUploadRowError] = useState<{ key: string; text: string } | null>(null);
+  // The upload whose recorded transactions are listed under its row, and
+  // that list (null while loading).
+  const [recordingsOf, setRecordingsOf] = useState<string | null>(null);
+  const [recordings, setRecordings] = useState<UploadRecording[] | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
   const [uploadListNotice, setUploadListNotice] = useState<{ text: string; partial: boolean } | null>(null);
   // Which unclaimed deposit has its form open, and which of the two answers
   // it is being given. Only one at a time — the work is one payment, one
@@ -765,6 +863,64 @@ export default function DailyReconcilePanel() {
   };
 
   const fileName = (upload: StatementUpload) => upload.sourceFile ?? "(ไม่ทราบชื่อไฟล์)";
+
+  const fetchRecordings = async (upload: StatementUpload) => {
+    setRecordings(null);
+    const params = new URLSearchParams({ account: upload.account });
+    if (upload.sourceFile !== null) params.set("sourceFile", upload.sourceFile);
+    const res = await fetch(`/api/statement-lines/uploads/recordings?${params}`);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setRecordingError(body.error || "โหลดรายการไม่สำเร็จ");
+      setRecordings([]);
+      return;
+    }
+    setRecordings(body.recordings);
+  };
+
+  const toggleRecordings = (upload: StatementUpload) => {
+    setRecordingError(null);
+    if (recordingsOf === uploadKey(upload)) {
+      setRecordingsOf(null);
+      return;
+    }
+    setRecordingsOf(uploadKey(upload));
+    void fetchRecordings(upload);
+  };
+
+  // The same delete as the รายการ tab: it also takes the payment back off the
+  // round it was counted in.
+  //
+  // A share of a divided line goes by undoing the whole division, as the
+  // line's own ยกเลิกการแบ่ง does: one share alone would leave the line
+  // half-claimed.
+  const removeRecording = async (upload: StatementUpload, r: UploadRecording) => {
+    const who = r.memberFullName ?? r.memberNumber ?? "ไม่ระบุสมาชิก";
+    const question =
+      r.kind === "split"
+        ? `ยกเลิกการแบ่งยอดบรรทัด ${r.lineAmount === null ? "" : formatAmount(r.lineAmount) + " "}ทั้งบรรทัด?\n\n` +
+          "รายการของสมาชิกทุกคนที่แบ่งจากบรรทัดนี้ และยอดที่นับในรอบจะถูกลบออก"
+        : `ลบรายการ ${r.category} ${formatAmount(r.amount)} ของ ${who}?\n\nยอดที่นับในรอบหักไม่ได้จากรายการนี้จะถูกเอาออกด้วย`;
+    if (!window.confirm(question)) return;
+    setSaving(true);
+    setRecordingError(null);
+    try {
+      const res = await fetch(
+        r.kind === "split" ? `/api/statement-lines/${r.lineId}/split` : `/api/expenses/${r.id}`,
+        { method: "DELETE" }
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRecordingError(body.error || "ลบรายการไม่สำเร็จ");
+        return;
+      }
+      await fetchRecordings(upload);
+      await fetchUploads();
+      await fetchDay(from, to);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const removeUpload = (upload: StatementUpload) => {
     if (
@@ -1557,7 +1713,17 @@ export default function DailyReconcilePanel() {
                           className={`px-2 py-1.5 num text-right ${upload.recorded > 0 ? "text-slate-800" : "text-slate-400"}`}
                           title="รายการที่เจ้าหน้าที่บันทึกไว้จากบรรทัดในไฟล์นี้ — ลบไฟล์ไม่ได้จนกว่าจะลบรายการเหล่านี้ แต่ย้ายบัญชีได้โดยรายการยังอยู่ครบ"
                         >
-                          {upload.recorded > 0 ? `${upload.recorded} รายการ` : "—"}
+                          {upload.recorded > 0 ? (
+                            <button
+                              onClick={() => toggleRecordings(upload)}
+                              className="text-blue-700 hover:underline"
+                              aria-expanded={recordingsOf === uploadKey(upload)}
+                            >
+                              {recordingsOf === uploadKey(upload) ? "▾" : "▸"} {upload.recorded} รายการ
+                            </button>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="px-2 py-1.5 num whitespace-nowrap text-slate-500">
                           {upload.uploadedAt ? cooperativeDateTime(new Date(upload.uploadedAt)) : "—"}
@@ -1582,6 +1748,18 @@ export default function DailyReconcilePanel() {
                           </button>
                         </td>
                       </tr>
+                      {recordingsOf === uploadKey(upload) && (
+                        <tr>
+                          <td colSpan={7} className="px-2 pb-3">
+                            <UploadRecordings
+                              recordings={recordings}
+                              error={recordingError}
+                              saving={saving}
+                              onRemove={(r) => removeRecording(upload, r)}
+                            />
+                          </td>
+                        </tr>
+                      )}
                       {rowError && (
                         <tr className={twin ? "bg-amber-50" : ""}>
                           <td colSpan={7} className="px-2 pb-2 text-right">
