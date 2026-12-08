@@ -152,6 +152,10 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [applicantsOpen, setApplicantsOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Enrollment | null>(null);
+  // Rows ticked for one status change together. Cleared whenever the list is
+  // reloaded under other filters, so nothing off screen stays selected.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -168,6 +172,7 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
     const body = await res.json();
     setRows(body.data ?? []);
     setSummary(body.summary ?? []);
+    setPicked(new Set());
     setLoading(false);
   }, [month, product, status, search]);
 
@@ -206,6 +211,40 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
     });
     if (!res.ok) setError((await res.json()).error);
     load();
+  };
+
+  const togglePick = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  };
+  const allPicked = rows.length > 0 && rows.every((r) => picked.has(r.id));
+  const pendingRows = rows.filter((r) => r.status === "pending");
+
+  const setStatusOfPicked = async (next: keyof typeof STATUSES) => {
+    const ids = [...picked];
+    if (ids.length === 0) return;
+    if (!window.confirm(`เปลี่ยน ${ids.length} รายการที่เลือกเป็น "${STATUSES[next]}"?`)) return;
+    setBulkBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/enrollments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, status: next }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.error || "เปลี่ยนสถานะไม่สำเร็จ");
+        return;
+      }
+      setNotice(`เปลี่ยน ${body.updated} รายการเป็น "${STATUSES[next]}" แล้ว`);
+      await load();
+    } finally {
+      setBulkBusy(false);
+    }
   };
 
   const remove = async () => {
@@ -375,10 +414,64 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
       </section>
 
       <section className="bg-white rounded-lg shadow p-4">
+        {/* Approving a day's list one row at a time is a click per member;
+            ticked rows change together. */}
+        <div className="flex flex-wrap items-center gap-2 mb-2 text-sm">
+          {pendingRows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPicked(new Set(pendingRows.map((r) => r.id)))}
+              className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-50"
+            >
+              เลือกทุกรายการที่รออนุมัติ ({pendingRows.length})
+            </button>
+          )}
+          {picked.size > 0 && (
+            <>
+              <span className="text-slate-600">เลือกไว้ {picked.size} รายการ</span>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setStatusOfPicked("approved")}
+                className="px-2 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                อนุมัติที่เลือก
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setStatusOfPicked("rejected")}
+                className="px-2 py-1 rounded border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                ไม่อนุมัติที่เลือก
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setStatusOfPicked("pending")}
+                className="px-2 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                กลับเป็นรออนุมัติ
+              </button>
+              <button type="button" onClick={() => setPicked(new Set())} className="text-slate-500 hover:underline">
+                ยกเลิกการเลือก
+              </button>
+            </>
+          )}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-slate-500 border-b">
               <tr>
+                <th className="w-6 py-1.5">
+                  <input
+                    type="checkbox"
+                    aria-label="เลือกทั้งหมด"
+                    title="เลือกทุกรายการในหน้านี้"
+                    checked={allPicked}
+                    onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+                  />
+                </th>
                 <th className="text-left py-1.5">วันที่สมัคร</th>
                 <th className="text-left">สมาชิก</th>
                 <th className="text-left">รายการ</th>
@@ -389,10 +482,18 @@ function EnrollmentRegister({ onOpenMember }: { onOpenMember: (memberNumber: str
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={7} className="py-6 text-center text-slate-400">กำลังโหลด…</td></tr>}
-              {!loading && rows.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-slate-400">ไม่มีรายการ</td></tr>}
+              {loading && <tr><td colSpan={8} className="py-6 text-center text-slate-400">กำลังโหลด…</td></tr>}
+              {!loading && rows.length === 0 && <tr><td colSpan={8} className="py-6 text-center text-slate-400">ไม่มีรายการ</td></tr>}
               {!loading && rows.map((r) => (
-                <tr key={r.id} className="border-b align-top">
+                <tr key={r.id} className={`border-b align-top ${picked.has(r.id) ? "bg-emerald-50/60" : ""}`}>
+                  <td className="py-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`เลือก ${r.memberNumber}`}
+                      checked={picked.has(r.id)}
+                      onChange={() => togglePick(r.id)}
+                    />
+                  </td>
                   <td className="py-2 whitespace-nowrap">{thaiDate(r.applicationDate)}</td>
                   <td>
                     <button

@@ -6,6 +6,7 @@ import {
   enrollmentProblem,
   isProduct,
   proratedPremium,
+  STATUSES,
   summarize,
 } from "@/lib/enrollment";
 
@@ -105,4 +106,25 @@ export async function POST(request: NextRequest) {
     },
   });
   return NextResponse.json(created);
+}
+
+// PATCH /api/enrollments {ids, status} — one status for many rows at once,
+// for a day's list approved together rather than one click per member. The
+// same change PATCH /api/enrollments/[id] makes to one.
+export async function PATCH(request: NextRequest) {
+  const body = await request.json().catch(() => ({}));
+  const status = String(body.status ?? "");
+  if (!(status in STATUSES)) return NextResponse.json({ error: "สถานะไม่ถูกต้อง" }, { status: 400 });
+  const ids: string[] = Array.isArray(body.ids) ? [...new Set<string>(body.ids.map(String))] : [];
+  if (ids.length === 0) return NextResponse.json({ error: "ยังไม่ได้เลือกรายการ" }, { status: 400 });
+  if (ids.length > 1000) return NextResponse.json({ error: "เลือกได้ครั้งละไม่เกิน 1,000 รายการ" }, { status: 400 });
+  const { count } = await prisma.coverageEnrollment.updateMany({
+    where: { id: { in: ids } },
+    data: {
+      status,
+      statusDate: status === "pending" ? null : new Date(),
+      statusSource: status === "pending" ? null : "เจ้าหน้าที่",
+    },
+  });
+  return NextResponse.json({ updated: count });
 }
