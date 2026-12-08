@@ -47,6 +47,13 @@
     visibility: visible;
   }
 
+  /* Hidden is not gone: everything else on the dashboard still takes up its
+     height, and the printout ended in blank pages for it. Take out whatever
+     neither holds a report nor sits inside one. */
+  body *:not(:has(.print-report)):not(.print-report):not(.print-report *) {
+    display: none !important;
+  }
+
   .print-report {
     position: absolute;
     left: 0;
