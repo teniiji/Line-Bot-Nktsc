@@ -557,6 +557,9 @@ const MatchBasis = ({
   );
 };
 
+// One upload's row, as the list keys it.
+const uploadKey = (upload: StatementUpload) => `${upload.account}-${upload.sourceFile ?? ""}`;
+
 export default function DailyReconcilePanel() {
   // A range, defaulting to the single day this tab has always shown. Staff
   // chasing a payment do not always know which day it landed on.
@@ -581,6 +584,11 @@ export default function DailyReconcilePanel() {
   // for: most visits never need it.
   const [showUploads, setShowUploads] = useState(false);
   const [uploads, setUploads] = useState<StatementUpload[] | null>(null);
+  // What happened to the upload whose button was last pressed. A refusal is
+  // shown on that upload's own row, where the button is; a success on top of
+  // the list, because a moved or deleted upload's row is gone.
+  const [uploadRowError, setUploadRowError] = useState<{ key: string; text: string } | null>(null);
+  const [uploadListNotice, setUploadListNotice] = useState<{ text: string; partial: boolean } | null>(null);
   // Which unclaimed deposit has its form open, and which of the two answers
   // it is being given. Only one at a time — the work is one payment, one
   // phone call.
@@ -720,30 +728,75 @@ export default function DailyReconcilePanel() {
     }
   };
 
-  const removeUpload = async (upload: StatementUpload) => {
+  // Delete or move one upload; both end the same way.
+  const changeUpload = async (
+    upload: StatementUpload,
+    method: "DELETE" | "PATCH",
+    extra: Record<string, string>,
+    done: (body: Record<string, unknown>) => string
+  ) => {
     setSaving(true);
-    setError(null);
-    setUploadNotice(null);
+    setUploadRowError(null);
+    setUploadListNotice(null);
     try {
       const res = await fetch("/api/statement-lines/uploads", {
-        method: "DELETE",
+        method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ account: upload.account, sourceFile: upload.sourceFile }),
+        body: JSON.stringify({ account: upload.account, sourceFile: upload.sourceFile, ...extra }),
       });
-      const body = await res.json();
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.error || "ลบไฟล์ไม่สำเร็จ");
+        setUploadRowError({
+          key: uploadKey(upload),
+          text: body.error || (method === "DELETE" ? "ลบไฟล์ไม่สำเร็จ" : "ย้ายไฟล์ไม่สำเร็จ"),
+        });
         return;
       }
-      setUploadNotice(
-        `ลบ ${body.removed} บรรทัดของไฟล์ ${upload.sourceFile ?? "(ไม่ทราบชื่อไฟล์)"} ` +
-          `ออกจากบัญชี ${upload.account} ${upload.branch} แล้ว`
-      );
+      // A move that left lines behind is not a success to skim past.
+      setUploadListNotice({
+        text: done(body),
+        partial: Number(body.stuck ?? 0) + Number(body.roundRowsStuck ?? 0) > 0,
+      });
       await fetchUploads();
       await fetchDay(from, to);
     } finally {
       setSaving(false);
     }
+  };
+
+  const fileName = (upload: StatementUpload) => upload.sourceFile ?? "(ไม่ทราบชื่อไฟล์)";
+
+  const removeUpload = (upload: StatementUpload) => {
+    if (
+      !window.confirm(
+        `ลบไฟล์ ${fileName(upload)} (${upload.lines} บรรทัด) ออกจากบัญชี ${upload.account} ${upload.branch}?`
+      )
+    ) {
+      return;
+    }
+    return changeUpload(
+      upload,
+      "DELETE",
+      {},
+      (body) =>
+        `ลบ ${body.removed} บรรทัดของไฟล์ ${fileName(upload)} ออกจากบัญชี ${upload.account} ${upload.branch} แล้ว`
+    );
+  };
+
+  // The way out once staff have recorded from a file loaded under the wrong
+  // account: every line keeps its id, so what was recorded stays attached.
+  const moveUpload = (upload: StatementUpload, toAccount: string) => {
+    const target = `${toAccount} ${STATEMENT_ACCOUNTS[toAccount]}`;
+    if (
+      !window.confirm(
+        `ย้ายไฟล์ ${fileName(upload)} (${upload.lines} บรรทัด) จากบัญชี ${upload.account} ${upload.branch} ` +
+          `ไปบัญชี ${target}?\n\nรายการที่บันทึกไว้จากไฟล์นี้ยังอยู่ครบ — ` +
+          `บรรทัดที่บัญชี ${target} มีอยู่แล้วจะไม่ถูกนับซ้ำ`
+      )
+    ) {
+      return;
+    }
+    return changeUpload(upload, "PATCH", { toAccount }, (body) => `${fileName(upload)}: ${String(body.message ?? "ย้ายแล้ว")}`);
   };
 
   const closeForm = () => {
@@ -1435,10 +1488,20 @@ export default function DailyReconcilePanel() {
       {showUploads && (
         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
           <p className="text-xs text-slate-500 mb-2">
-            ทุกไฟล์ที่เคยอัปไว้ แยกตามบัญชี — ลบได้ถ้าอัปผิดบัญชี
-            (ลบเฉพาะบรรทัดในไฟล์นั้น ไม่กระทบไฟล์อื่น) ·
-            ถ้ามีรายการที่บันทึกไว้จากบรรทัดในไฟล์ ระบบจะไม่ยอมลบจนกว่าจะลบรายการนั้นก่อน
+            ทุกไฟล์ที่เคยอัปไว้ แยกตามบัญชี · อัปผิดบัญชี → กด &quot;ย้ายไปบัญชี …&quot;
+            (รายการที่บันทึกไว้ยังอยู่ครบ) · &quot;ลบไฟล์นี้&quot; ใช้ได้เฉพาะไฟล์ที่ยังไม่มีรายการบันทึก
+            (ลบเฉพาะบรรทัดในไฟล์นั้น ไม่กระทบไฟล์อื่น)
           </p>
+          {uploadListNotice && (
+            <p
+              role="status"
+              className={`mb-2 text-sm px-2 py-1 rounded ${
+                uploadListNotice.partial ? "text-amber-900 bg-amber-50" : "text-green-700 bg-green-50"
+              }`}
+            >
+              {uploadListNotice.text}
+            </p>
+          )}
           {uploads === null ? (
             <p className="text-sm text-slate-400">กำลังโหลด…</p>
           ) : uploads.length === 0 ? (
@@ -1452,6 +1515,7 @@ export default function DailyReconcilePanel() {
                     <th className="px-2 py-1.5 font-semibold">ไฟล์</th>
                     <th className="px-2 py-1.5 font-semibold">ช่วงวันที่</th>
                     <th className="px-2 py-1.5 font-semibold text-right">บรรทัด</th>
+                    <th className="px-2 py-1.5 font-semibold text-right">บันทึกแล้ว</th>
                     <th className="px-2 py-1.5 font-semibold">อัปเมื่อ</th>
                     <th className="px-2 py-1.5 font-semibold"></th>
                   </tr>
@@ -1459,11 +1523,11 @@ export default function DailyReconcilePanel() {
                 <tbody>
                   {uploads.map((upload) => {
                     const twin = overlapsAnotherAccount(upload, uploads);
+                    const rowError = uploadRowError?.key === uploadKey(upload) ? uploadRowError.text : null;
+                    const others = Object.keys(STATEMENT_ACCOUNTS).filter((a) => a !== upload.account);
                     return (
-                      <tr
-                        key={`${upload.account}-${upload.sourceFile ?? ""}`}
-                        className={`border-t border-slate-200 ${twin ? "bg-amber-50" : ""}`}
-                      >
+                      <Fragment key={uploadKey(upload)}>
+                      <tr className={`border-t border-slate-200 ${twin ? "bg-amber-50" : ""}`}>
                         <td className="px-2 py-1.5 whitespace-nowrap">
                           <span className="num">{upload.account}</span> {upload.branch}
                         </td>
@@ -1489,10 +1553,26 @@ export default function DailyReconcilePanel() {
                           {upload.from !== upload.to && ` – ${formatStatementDate(upload.to)}`}
                         </td>
                         <td className="px-2 py-1.5 num text-right">{upload.lines}</td>
+                        <td
+                          className={`px-2 py-1.5 num text-right ${upload.recorded > 0 ? "text-slate-800" : "text-slate-400"}`}
+                          title="รายการที่เจ้าหน้าที่บันทึกไว้จากบรรทัดในไฟล์นี้ — ลบไฟล์ไม่ได้จนกว่าจะลบรายการเหล่านี้ แต่ย้ายบัญชีได้โดยรายการยังอยู่ครบ"
+                        >
+                          {upload.recorded > 0 ? `${upload.recorded} รายการ` : "—"}
+                        </td>
                         <td className="px-2 py-1.5 num whitespace-nowrap text-slate-500">
                           {upload.uploadedAt ? cooperativeDateTime(new Date(upload.uploadedAt)) : "—"}
                         </td>
-                        <td className="px-2 py-1.5 whitespace-nowrap text-right">
+                        <td className="px-2 py-1.5 whitespace-nowrap text-right space-x-3">
+                          {others.map((other) => (
+                            <button
+                              key={other}
+                              onClick={() => moveUpload(upload, other)}
+                              disabled={saving}
+                              className="text-xs text-blue-700 hover:underline disabled:opacity-40"
+                            >
+                              ย้ายไปบัญชี {other} {STATEMENT_ACCOUNTS[other]}
+                            </button>
+                          ))}
                           <button
                             onClick={() => removeUpload(upload)}
                             disabled={saving}
@@ -1502,6 +1582,16 @@ export default function DailyReconcilePanel() {
                           </button>
                         </td>
                       </tr>
+                      {rowError && (
+                        <tr className={twin ? "bg-amber-50" : ""}>
+                          <td colSpan={7} className="px-2 pb-2 text-right">
+                            <span role="alert" className="text-xs text-red-700">
+                              {rowError}
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
