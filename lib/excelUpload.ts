@@ -32,6 +32,11 @@ export function checkUploadedFile(file: unknown): { file: File } | { error: stri
 // from the entries that are still in the file is the same repair, and it is
 // what lets the .xls files that used to work keep working.
 async function loadWorkbook(buffer: ArrayBuffer): Promise<ExcelJS.Workbook> {
+  // An old-format .xls is refused before ExcelJS sees it: ExcelJS does not
+  // throw on one, it returns a workbook with no sheets, and every route then
+  // reported a missing heading ("ไม่พบหัวคอลัมน์ …") in a file that plainly
+  // has it — สสอค. ตุลาคม 69.xls.
+  if (looksLikeLegacyXls(Buffer.from(buffer))) throw new UnreadableFileError(LEGACY_XLS_ERROR);
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer);

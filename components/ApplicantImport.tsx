@@ -124,7 +124,7 @@ export default function ApplicantImport({ onDone, onError }: { onDone: (msg: str
           <input key={pickerKey} type="file" accept=".xlsx,.xls" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
         </label>
         <label>
-          <span className="block text-slate-600 mb-1">วันที่สมัคร (ถ้าแถวไม่มีรอบ)</span>
+          <span className="block text-slate-600 mb-1">วันที่สมัคร (ถ้าแถวไม่มีวันที่สมัครหรือรอบ)</span>
           <input type="date" value={defaultDate} onChange={(e) => setDefaultDate(e.target.value)} className={input} />
         </label>
         <button type="button" onClick={() => send("preview")} disabled={busy || !file || !product} className="px-3 py-1.5 rounded bg-blue-600 text-white disabled:opacity-40">
