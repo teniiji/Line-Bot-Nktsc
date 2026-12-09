@@ -38,6 +38,10 @@ interface Prefill {
   report: { label: string; asOf: string } | null;
   contracts: ReportContract[];
   months: { period: string; label: string; amount: number; source: "round" | "carried" }[];
+  // From the main program's guarantor list (คนค้ำประกันสัญญา.xlsx).
+  guarantors: { memberNumber: string; name: string; contractNos: string[] }[];
+  shareSecured: string[];
+  guarantorImport: { fileName: string | null; createdAt: string } | null;
 }
 
 interface FormContract {
@@ -63,8 +67,20 @@ interface FormMonth {
 interface FormGuarantor {
   key: string;
   name: string;
+  // From the guarantor list; empty for one typed in.
+  memberNumber?: string;
   contractIds: string[];
 }
+
+interface GuarantorImportInfo {
+  fileName: string | null;
+  rows: number;
+  contracts: number;
+  createdAt: string;
+}
+
+const thaiDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 
 const SIGNER_KEY = "nktsc-default-notice-signer";
 const DEFAULT_SIGNER = {
@@ -111,6 +127,43 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
   const [dueIso, setDueIso] = useState(nextMonth15());
   const [signer, setSigner] = useState(DEFAULT_SIGNER);
   const [downloading, setDownloading] = useState(false);
+  const [guarantorList, setGuarantorList] = useState<GuarantorImportInfo | null | undefined>(undefined);
+  const [guarantorFile, setGuarantorFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || guarantorList !== undefined) return;
+    fetch("/api/loan-guarantors")
+      .then((r) => r.json())
+      .then((b) => setGuarantorList(b.last ?? null))
+      .catch(() => setGuarantorList(null));
+  }, [open, guarantorList]);
+
+  // The main program's whole guarantor list, replacing the one before.
+  const importGuarantors = async () => {
+    if (!guarantorFile) return;
+    setImporting(true);
+    setError(null);
+    setImportNotice(null);
+    try {
+      const data = new FormData();
+      data.append("file", guarantorFile);
+      const res = await fetch("/api/loan-guarantors", { method: "POST", body: data });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.error || "นำเข้าไฟล์ผู้ค้ำประกันไม่สำเร็จ");
+        return;
+      }
+      setGuarantorList(body.import);
+      setGuarantorFile(null);
+      setImportNotice(
+        `นำเข้าผู้ค้ำประกัน ${body.import.rows.toLocaleString("th-TH")} รายการ ของ ${body.import.contracts.toLocaleString("th-TH")} สัญญาแล้ว`
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -173,7 +226,16 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
           splitMonth({ key: key(), label: m.label, period: m.period, systemAmount: m.amount, amounts: {} }, ticked)
         )
       );
-      setGuarantors([{ key: key(), name: "", contractIds: ticked.map((c) => c.id) }]);
+      // The guarantors from the main program's list, each ticked on the
+      // contracts they stand behind; an empty row to type into otherwise.
+      const idOf = new Map(list.map((c) => [c.contractNo, c.id]));
+      const fromList = (p.guarantors ?? []).map((g) => ({
+        key: key(),
+        name: g.name,
+        memberNumber: g.memberNumber,
+        contractIds: g.contractNos.flatMap((no) => idOf.get(no) ?? []),
+      }));
+      setGuarantors(fromList.length ? fromList : [{ key: key(), name: "", contractIds: ticked.map((c) => c.id) }]);
       setAsOf(p.report ? shortThaiDate(p.report.asOf) : "");
     } finally {
       setLoading(false);
@@ -276,9 +338,35 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
       {open && (
         <div className="px-4 pb-4 space-y-4 text-sm">
           <p className="text-xs text-slate-500">
-            เลือกสมาชิก ระบบใส่เดือนที่หักไม่ได้ ยอดค้าง และสัญญาจากรายงานหุ้นหนี้ให้ — กรอกเลขที่/วันที่/วงเงินของสัญญา
-            ยอดแยกรายสัญญา และผู้ค้ำประกันจากโปรแกรมสหกรณ์ แล้วดาวน์โหลดเป็นไฟล์ Word (หนังสือผู้กู้ 1 ฉบับ และผู้ค้ำแต่ละกลุ่ม)
+            เลือกสมาชิก ระบบใส่เดือนที่หักไม่ได้ ยอดค้าง สัญญาจากรายงานหุ้นหนี้ และผู้ค้ำประกันจากไฟล์ผู้ค้ำให้ — กรอกวันที่/วงเงินของสัญญา
+            และยอดแยกรายสัญญาจากโปรแกรมสหกรณ์ แล้วดาวน์โหลดเป็นไฟล์ Word (หนังสือผู้กู้ 1 ฉบับ และผู้ค้ำแต่ละกลุ่ม)
           </p>
+          <div className="flex flex-wrap items-center gap-2 rounded bg-slate-50 px-2 py-1.5 text-xs">
+            <span className="text-slate-600">
+              ไฟล์ผู้ค้ำประกัน:{" "}
+              {guarantorList === undefined
+                ? "…"
+                : guarantorList
+                  ? `${guarantorList.fileName ?? ""} · ${guarantorList.contracts.toLocaleString("th-TH")} สัญญา · นำเข้า ${thaiDateTime(guarantorList.createdAt)}`
+                  : "ยังไม่ได้นำเข้า"}
+            </span>
+            <input
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={(e) => setGuarantorFile(e.target.files?.[0] ?? null)}
+              className="text-xs"
+              aria-label="ไฟล์ผู้ค้ำประกัน"
+            />
+            <button
+              type="button"
+              onClick={importGuarantors}
+              disabled={!guarantorFile || importing}
+              className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-50"
+            >
+              {importing ? "กำลังนำเข้า…" : "นำเข้าไฟล์ผู้ค้ำประกัน"}
+            </button>
+            {importNotice && <span className="text-emerald-700">{importNotice}</span>}
+          </div>
           <div className="flex flex-wrap items-end gap-2">
             <div>
               <MemberSearchInput
@@ -475,8 +563,16 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
               <div>
                 <p className="font-medium mb-1">ผู้ค้ำประกัน</p>
                 <p className="text-xs text-slate-500 mb-1">
+                  {prefill.guarantorImport
+                    ? `จากไฟล์ผู้ค้ำประกัน ${prefill.guarantorImport.fileName ?? ""} (นำเข้า ${thaiDateTime(prefill.guarantorImport.createdAt)}) — ตรวจแล้วแก้ได้ · `
+                    : "ยังไม่ได้นำเข้าไฟล์ผู้ค้ำประกัน — พิมพ์เอง หรือนำเข้าไฟล์ด้านบน · "}
                   ติ๊กสัญญาที่แต่ละคนค้ำ — คนที่ค้ำสัญญาชุดเดียวกันจะอยู่ในหนังสือฉบับเดียวกัน
                 </p>
+                {prefill.shareSecured?.length > 0 && (
+                  <p className="text-xs text-slate-600 mb-1">
+                    ค้ำด้วยทุนเรือนหุ้นของผู้กู้ (ไม่มีผู้ค้ำที่ต้องแจ้ง): {prefill.shareSecured.join(", ")}
+                  </p>
+                )}
                 {guarantors.map((g) => (
                   <div key={g.key} className="flex flex-wrap items-center gap-2 mb-1">
                     <input
@@ -485,6 +581,7 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
                       placeholder="ชื่อ-สกุล ผู้ค้ำประกัน"
                       className={`${input} w-64`}
                     />
+                    {g.memberNumber && <span className="num text-xs text-slate-400">เลขสมาชิก {g.memberNumber}</span>}
                     {included.map((c, i) => (
                       <label key={c.id} className="flex items-center gap-1 text-xs">
                         <input

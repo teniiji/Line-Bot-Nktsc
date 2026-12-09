@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { memberNumberKey } from "@/lib/memberNumber";
 import { outstandingAtClose } from "@/lib/carriedDebt";
 import type { ShareDebtContract } from "@/lib/shareDebt";
+import { guarantorsOf } from "@/lib/guarantorImport";
 import { buildLetters, noticeProblems, periodOrder, shortMonthLabel, type NoticeInput } from "@/lib/defaultNotice";
 import { lettersDocx } from "@/lib/defaultNoticeDocx";
 
@@ -61,14 +62,26 @@ export async function GET(request: NextRequest) {
       })
     : null;
 
+  // Their guarantors, from the main program's list (คนค้ำประกันสัญญา.xlsx).
+  const contracts = entry && Array.isArray(entry.contracts) ? (entry.contracts as unknown as ShareDebtContract[]) : [];
+  const contractNos = contracts.flatMap((c) => (c.contractNo ? [c.contractNo] : []));
+  const [guarantorRows, guarantorImport] = await Promise.all([
+    contractNos.length ? prisma.loanGuarantor.findMany({ where: { contractNo: { in: contractNos } } }) : [],
+    prisma.guarantorImport.findFirst({ orderBy: { createdAt: "desc" }, select: { fileName: true, createdAt: true } }),
+  ]);
+  const { guarantors, shareSecured } = guarantorsOf(memberNumber, contractNos, guarantorRows);
+
   return NextResponse.json({
     memberNumber,
     name: roster?.memberName ?? entry?.memberName ?? null,
     unitName: roster?.unitName ?? null,
     report: report ? { label: report.label, asOf: report.asOf } : null,
     // As the report stored them (lib/shareDebt.ts checked them on import).
-    contracts: entry && Array.isArray(entry.contracts) ? (entry.contracts as unknown as ShareDebtContract[]) : [],
+    contracts,
     months,
+    guarantors,
+    shareSecured,
+    guarantorImport,
   });
 }
 
