@@ -667,7 +667,7 @@ export default function CoveragePanel() {
               <option value="yes">มีประกันชีวิต</option>
               <option value="no">ไม่มีประกัน (ฌาปนกิจอย่างเดียว)</option>
             </select>
-            <label className="flex items-center gap-1.5 text-sm text-slate-700" title="นับรวมการสมัครและยกเลิกที่บันทึกในแท็บ สมัครประกัน/ฌาปนกิจ หลังวันที่ของไฟล์ปี (ไม่นับรายการที่ไม่อนุมัติ)">
+            <label className="flex items-center gap-1.5 text-sm text-slate-700" title="นับรวมการสมัครและยกเลิกที่บันทึกในแท็บ สมัครประกัน/ฌาปนกิจ ที่สมัครหลังวันที่ของไฟล์ปี หรือบันทึกหลังนำเข้าไฟล์ปี (ไม่นับรายการที่ไม่อนุมัติ)">
               <input type="checkbox" checked={withEnrollments} onChange={(e) => setWithEnrollments(e.target.checked)} />
               รวมการสมัครหลังไฟล์ปี
             </label>

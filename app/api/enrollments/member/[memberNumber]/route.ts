@@ -71,7 +71,8 @@ export async function GET(_request: NextRequest, { params }: { params: { memberN
     applyEnrollments(
       fileRow ? [fileRow] : [],
       enrollments.map((e) => ({ ...e, applicationDate: e.applicationDate })),
-      since
+      since,
+      snapshot?.createdAt ?? null
     )[0] ?? null;
   // A member of สสค. only, with nothing in the yearly file, still holds it.
   const current = currentRow
