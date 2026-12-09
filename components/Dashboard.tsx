@@ -31,9 +31,8 @@ import TestDataCleanupPanel from "@/components/TestDataCleanupPanel";
 import DeductionRoundsPanel from "@/components/DeductionRoundsPanel";
 import OrganizationUnitsPanel from "@/components/OrganizationUnitsPanel";
 import StatementReconcilePanel from "@/components/StatementReconcilePanel";
-import CarriedDebtsPanel from "@/components/CarriedDebtsPanel";
 import DailyReconcilePanel from "@/components/DailyReconcilePanel";
-import DefaultNoticePanel from "@/components/DefaultNoticePanel";
+import CarriedDebtsTab from "@/components/CarriedDebtsTab";
 import UnitPayersPanel from "@/components/UnitPayersPanel";
 import OutOfProvincePanel from "@/components/OutOfProvincePanel";
 import LineGroupsPanel from "@/components/LineGroupsPanel";
@@ -393,12 +392,7 @@ export default function Dashboard() {
             id: "carried-debts",
             label: "ชำระข้ามเดือน",
             group: "money",
-            content: (
-              <>
-                <CarriedDebtsPanel />
-                <DefaultNoticePanel />
-              </>
-            ),
+            content: <CarriedDebtsTab />,
           },
           {
             id: "deductions",

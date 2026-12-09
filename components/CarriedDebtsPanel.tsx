@@ -63,7 +63,7 @@ function reasonText(c: CarriedDebtCandidateRow): string {
   }
 }
 
-export default function CarriedDebtsPanel() {
+export default function CarriedDebtsPanel({ onNotice }: { onNotice?: (memberNumber: string) => void } = {}) {
   const [debts, setDebts] = useState<CarriedDebtRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -670,6 +670,19 @@ export default function CarriedDebtsPanel() {
                         <span className="ml-1.5 inline-block px-2 py-0.5 rounded-full text-xs border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap">
                           💸 พบยอดโอน
                         </span>
+                      )}
+                      {onNotice && outstandingOf(debt) > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNotice(debt.memberNumber);
+                          }}
+                          className="ml-1.5 inline-block px-2 py-0.5 rounded-full text-xs border border-slate-300 text-slate-700 hover:bg-white whitespace-nowrap"
+                          title="ออกหนังสือแจ้งผิดนัดชำระหนี้ของสมาชิกนี้ (ผู้กู้ + ผู้ค้ำประกัน)"
+                        >
+                          📄 แจ้งผิดนัด
+                        </button>
                       )}
                     </td>
                   </tr>
