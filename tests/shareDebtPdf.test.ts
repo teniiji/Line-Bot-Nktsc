@@ -90,6 +90,14 @@ describe("parseShareDebtPdf", () => {
 
   it("puts the report font's marks back", () => {
     expect(cleanThai("ชื\u0016อ - หนี\u001c ตํ\u0016า")).toBe("ชื่อ - หนี้ ต่ำ");
+    // 1169_หุ้นหนี้: raised marks drawn as Latin letters over an upper vowel.
+    expect(cleanThai("นายสุรศักดิJ จิตประเสริฐ")).toBe("นายสุรศักดิ์ จิตประเสริฐ");
+    expect(cleanThai("นายวินัย อ้วนโพธิJกลาง")).toBe("นายวินัย อ้วนโพธิ์กลาง");
+    expect(cleanThai("นางสาวลัดดาวัลย์ อ้วนลํTTา")).toBe("นางสาวลัดดาวัลย์ อ้วนล้ำ");
+    expect(cleanThai("นายชนัญcู สาริโก")).toBe("นายชนัญญู สาริโก");
+    expect(cleanThai("นางสาวอังคณา จัYนตา")).toBe("นางสาวอังคณา จั่นตา");
+    // Latin text of its own is left alone.
+    expect(cleanThai("AT6700138")).toBe("AT6700138");
   });
 });
 
