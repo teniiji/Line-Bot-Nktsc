@@ -66,12 +66,20 @@ function columnOf(item: PdfTextItem): Column | null {
   return best;
 }
 
-// The report's font maps a few Thai marks to control characters.
+// The report's font maps a few Thai marks to control characters, and the
+// raised forms it draws above an upper vowel to Latin letters: T is ้, Y is
+// ่ and J is ์ ("ศักดิJ" — 522 names in 1169_หุ้นหนี้), and c is ญ without its
+// tail, as it is drawn over ู ("วิญcู"). A mark can come doubled ("ลํTTา"
+// for ล้ำ); one is kept.
 export function cleanThai(s: string): string {
   return s
     .replace(/\u0016/g, "่")
     .replace(/\u001c/g, "้")
-    .replace(/([฀-๿])T/g, "$1้")
+    .replace(/(?<=[฀-๿])T+/g, "้")
+    .replace(/(?<=[฀-๿])Y+/g, "่")
+    .replace(/(?<=[฀-๿])J+/g, "์")
+    .replace(/(?<=[฀-๿])c(?=[฀-๿])/g, "ญ")
+    .replace(/([่้๊๋์])\1+/g, "$1")
     // นิคหิต + (วรรณยุกต์) + า is how the font writes ำ: "ตํ่า" for "ต่ำ".
     .replace(/ํ([่้๊๋]?)า/g, "$1ำ")
     .replace(/\s+/g, " ")
