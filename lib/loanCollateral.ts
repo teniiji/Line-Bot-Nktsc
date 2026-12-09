@@ -12,7 +12,12 @@
 //   - รวม: everything the member holds;
 //   - มั่นใจได้: leaving out what might not pay — a premium or fee that
 //     could not be deducted, an application not yet approved, and a life
-//     policy that would end (by the insurer's age limit) before the loan does.
+//     policy for a member already past the insurer's age limit.
+//
+// A life policy that would end (at the age limit) before the loan does is
+// counted at its sum insured all the same, as the loan desk counts it, with
+// a note saying how far the cover runs — it was once left out of มั่นใจได้,
+// which turned down members of 72 whose policy covers them for years yet.
 
 import { parseUndeducted, type AssocKey, type CoverageRates } from "./coverage";
 
@@ -102,12 +107,20 @@ export function assessLoan(
     const reasons: string[] = [];
     if (m.pending.includes("life")) reasons.push("ใบสมัครยังรออนุมัติ");
     if (undeducted.premium || m.premiumDeducted === false) reasons.push("หักเบี้ยประกันไม่ได้");
-    const endAge = m.age != null && loan.termMonths ? m.age + loan.termMonths / 12 : null;
-    if (endAge != null && endAge > settings.maxCoverAge) {
-      reasons.push(`สัญญาจบตอนอายุ ${Math.ceil(endAge)} ปี เกินอายุคุ้มครอง ${settings.maxCoverAge} ปี`);
-    }
     if (m.age != null && m.age >= settings.maxCoverAge) reasons.push(`อายุ ${m.age} ปี เกินอายุคุ้มครองแล้ว`);
-    items.push({ key: "life", label: "ทุนประกันชีวิตกลุ่ม", amount: m.insuredSum, sure: reasons.length === 0, note: reasons.join(" · ") || null });
+    // Said, not held against it: see the top of this file.
+    const notes: string[] = [];
+    const endAge = m.age != null && loan.termMonths ? m.age + loan.termMonths / 12 : null;
+    if (endAge != null && endAge > settings.maxCoverAge && m.age! < settings.maxCoverAge) {
+      notes.push(`คุ้มครองถึงอายุ ${settings.maxCoverAge} ปี (สัญญาจบตอนอายุ ${Math.ceil(endAge)} ปี)`);
+    }
+    items.push({
+      key: "life",
+      label: "ทุนประกันชีวิตกลุ่ม",
+      amount: m.insuredSum,
+      sure: reasons.length === 0,
+      note: [...reasons, ...notes].join(" · ") || null,
+    });
   }
 
   for (const a of ASSOC) {
@@ -142,8 +155,8 @@ export function assessLoan(
     const premium = Math.round((insuredSum * settings.premiumPerMillion) / 1_000_000);
     const life = items.find((i) => i.key === "life");
     let reason: string | null = null;
-    if (m.age != null && loan.termMonths && m.age + loan.termMonths / 12 > settings.maxCoverAge) {
-      reason = `อายุเมื่อสัญญาจบเกิน ${settings.maxCoverAge} ปี เพิ่มทุนประกันแล้วก็ไม่คุ้มครองถึงสิ้นสัญญา`;
+    if (m.age != null && m.age >= settings.maxCoverAge) {
+      reason = `อายุ ${m.age} ปี เกินอายุคุ้มครอง ${settings.maxCoverAge} ปีแล้ว เพิ่มทุนประกันไม่ได้`;
     } else if (life && !life.sure) {
       reason = `ประกันเดิมยังนับไม่ได้ (${life.note}) — แก้ก่อนแล้วจึงเพิ่มทุน`;
     }

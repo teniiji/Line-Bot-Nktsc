@@ -261,7 +261,7 @@ export default function LoanCollateralCalculator({ memberNumber }: { memberNumbe
           <p className="font-medium">คำนวณหลักประกันก่อนกู้</p>
           <p className="text-xs text-slate-500">
             หลักประกัน = หุ้น + ทุนประกันชีวิต + ฌาปนกิจของตัวสมาชิก + สวัสดิการสหกรณ์ · หนี้หลังกู้ = หนี้คงเหลือ − หนี้เดิมที่หักกลบ + วงเงินกู้ใหม่
-            · &quot;มั่นใจได้&quot; ไม่นับรายการที่หักไม่ได้ รออนุมัติ หรือประกันที่หมดก่อนสัญญาจบ
+            · &quot;มั่นใจได้&quot; ไม่นับรายการที่หักไม่ได้ รออนุมัติ หรือประกันของสมาชิกที่อายุเกินอายุคุ้มครองแล้ว (ประกันที่คุ้มครองไม่ถึงสิ้นสัญญายังนับเต็มทุน)
           </p>
         </div>
         <button type="button" onClick={() => setSettingsOpen((v) => !v)} className="text-xs text-slate-500 hover:text-slate-800">

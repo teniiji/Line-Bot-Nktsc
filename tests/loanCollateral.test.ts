@@ -57,10 +57,19 @@ describe("assessLoan", () => {
     expect(a.warnings).toContain("มีใบสมัครที่ยังรออนุมัติ — ไม่นับในยอดมั่นใจได้จนกว่าจะอนุมัติ");
   });
 
-  it("does not count a policy that ends before the loan does, and says cover cannot be added", () => {
-    const a = assessLoan(member({ age: 72 }), { amount: 3000000, refinance: 0, termMonths: 120 }, DEFAULT_RATES);
-    expect(a.items.find((i) => i.key === "life")).toMatchObject({ sure: false });
-    expect(a.items.find((i) => i.key === "life")!.note).toContain("เกินอายุคุ้มครอง 80 ปี");
+  // 24396, 72, a 150-month loan ending at 85: the policy covers to 80 and
+  // the loan desk counts its sum insured.
+  it("counts a policy that ends before the loan does at its sum insured, saying how far it covers", () => {
+    const a = assessLoan(member({ age: 72 }), { amount: 3000000, refinance: 0, termMonths: 150 }, DEFAULT_RATES);
+    const life = a.items.find((i) => i.key === "life")!;
+    expect(life.sure).toBe(true);
+    expect(life.note).toBe("คุ้มครองถึงอายุ 80 ปี (สัญญาจบตอนอายุ 85 ปี)");
+    expect(a.sureTotal).toBe(a.total);
+  });
+
+  it("does not count the policy of a member already past the age it covers to", () => {
+    const a = assessLoan(member({ age: 81 }), { amount: 3000000, refinance: 0, termMonths: 60 }, DEFAULT_RATES);
+    expect(a.items.find((i) => i.key === "life")).toMatchObject({ sure: false, note: "อายุ 81 ปี เกินอายุคุ้มครองแล้ว" });
     expect(a.topUp?.possible).toBe(false);
   });
 
