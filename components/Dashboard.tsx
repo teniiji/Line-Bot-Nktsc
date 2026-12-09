@@ -33,6 +33,7 @@ import OrganizationUnitsPanel from "@/components/OrganizationUnitsPanel";
 import StatementReconcilePanel from "@/components/StatementReconcilePanel";
 import CarriedDebtsPanel from "@/components/CarriedDebtsPanel";
 import DailyReconcilePanel from "@/components/DailyReconcilePanel";
+import DefaultNoticePanel from "@/components/DefaultNoticePanel";
 import UnitPayersPanel from "@/components/UnitPayersPanel";
 import OutOfProvincePanel from "@/components/OutOfProvincePanel";
 import LineGroupsPanel from "@/components/LineGroupsPanel";
@@ -392,7 +393,12 @@ export default function Dashboard() {
             id: "carried-debts",
             label: "ชำระข้ามเดือน",
             group: "money",
-            content: <CarriedDebtsPanel />,
+            content: (
+              <>
+                <CarriedDebtsPanel />
+                <DefaultNoticePanel />
+              </>
+            ),
           },
           {
             id: "deductions",
