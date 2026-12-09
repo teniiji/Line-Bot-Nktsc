@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import MemberSearchInput from "@/components/MemberSearchInput";
 import {
   contractLabelFromReport,
@@ -87,8 +87,16 @@ const key = () => `k${++seq}`;
 
 const input = "border border-slate-300 rounded px-2 py-1 text-sm";
 
-export default function DefaultNoticePanel() {
+// A member to open the form on, from a row of the carried-debt list. The
+// nonce makes pressing the same row twice open it again.
+export interface NoticeRequest {
+  memberNumber: string;
+  nonce: number;
+}
+
+export default function DefaultNoticePanel({ request = null }: { request?: NoticeRequest | null } = {}) {
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLElement>(null);
   const [memberInput, setMemberInput] = useState("");
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [loading, setLoading] = useState(false);
@@ -132,8 +140,8 @@ export default function DefaultNoticePanel() {
     return { ...m, amounts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, String(v)])) };
   };
 
-  const load = async () => {
-    const member = memberInput.trim();
+  const load = async (which?: string) => {
+    const member = (which ?? memberInput).trim();
     if (!member) return;
     setLoading(true);
     setError(null);
@@ -171,6 +179,16 @@ export default function DefaultNoticePanel() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!request) return;
+    setOpen(true);
+    setMemberInput(request.memberNumber);
+    void load(request.memberNumber);
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Only a new request opens the form; load reads the rest as it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.nonce]);
 
   const setContract = (id: string, patch: Partial<FormContract>) =>
     setContracts((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -245,7 +263,7 @@ export default function DefaultNoticePanel() {
   };
 
   return (
-    <section className="bg-white rounded-lg shadow mt-4">
+    <section ref={panel} className="bg-white rounded-lg shadow mb-4">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -274,7 +292,7 @@ export default function DefaultNoticePanel() {
             </div>
             <button
               type="button"
-              onClick={load}
+              onClick={() => load()}
               disabled={loading || !memberInput.trim()}
               className="px-3 py-1.5 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
