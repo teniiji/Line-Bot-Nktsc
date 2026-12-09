@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import MemberSearchInput from "@/components/MemberSearchInput";
+import { paperContractNo } from "@/lib/loanContractImport";
 import {
   contractLabelFromReport,
   guarantorGroups,
@@ -42,12 +43,19 @@ interface Prefill {
   guarantors: { memberNumber: string; name: string; contractNos: string[] }[];
   shareSecured: string[];
   guarantorImport: { fileName: string | null; createdAt: string } | null;
+  // From the main program's contract list (หนี้คงเหลือ.xlsx).
+  contractDetails: { contractNo: string; approvedAt: string | null; approvedAmount: number | null; balance: number | null }[];
+  contractImport: { fileName: string | null; createdAt: string } | null;
+  contractsFromList: boolean;
 }
 
 interface FormContract {
   id: string;
   include: boolean;
   label: string;
+  // As the system numbers it (สป620640), to find its guarantors by.
+  systemNo?: string;
+  // As the letter writes it (640/2562).
   contractNo: string;
   contractDate: string;
   loanAmount: string;
@@ -72,11 +80,80 @@ interface FormGuarantor {
   contractIds: string[];
 }
 
-interface GuarantorImportInfo {
+interface ImportInfo {
   fileName: string | null;
   rows: number;
-  contracts: number;
+  contracts?: number;
   createdAt: string;
+}
+
+// One of the main program's lists, loaded whole: what is loaded now, and a
+// file to replace it with.
+function ProgramFileImport({
+  label,
+  endpoint,
+  describe,
+  done,
+}: {
+  label: string;
+  endpoint: string;
+  describe: (last: ImportInfo) => string;
+  done: (last: ImportInfo) => string;
+}) {
+  const [last, setLast] = useState<ImportInfo | null | undefined>(undefined);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch(endpoint)
+      .then((r) => r.json())
+      .then((b) => setLast(b.last ?? null))
+      .catch(() => setLast(null));
+  }, [endpoint]);
+
+  const upload = async () => {
+    if (!file) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const res = await fetch(endpoint, { method: "POST", body: data });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({ ok: false, text: body.error || "นำเข้าไม่สำเร็จ" });
+        return;
+      }
+      setLast(body.import);
+      setFile(null);
+      setMessage({ ok: true, text: done(body.import) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded bg-slate-50 px-2 py-1.5 text-xs">
+      <span className="text-slate-600">
+        {label}: {last === undefined ? "…" : last ? describe(last) : "ยังไม่ได้นำเข้า"}
+      </span>
+      <input type="file" accept=".xlsx,.xls" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs" aria-label={label} />
+      <button
+        type="button"
+        onClick={upload}
+        disabled={!file || busy}
+        className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-50"
+      >
+        {busy ? "กำลังนำเข้า…" : "นำเข้า"}
+      </button>
+      {message && (
+        <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-emerald-700" : "text-red-700"}>
+          {message.text}
+        </span>
+      )}
+    </div>
+  );
 }
 
 const thaiDateTime = (iso: string) =>
@@ -127,43 +204,6 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
   const [dueIso, setDueIso] = useState(nextMonth15());
   const [signer, setSigner] = useState(DEFAULT_SIGNER);
   const [downloading, setDownloading] = useState(false);
-  const [guarantorList, setGuarantorList] = useState<GuarantorImportInfo | null | undefined>(undefined);
-  const [guarantorFile, setGuarantorFile] = useState<File | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importNotice, setImportNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open || guarantorList !== undefined) return;
-    fetch("/api/loan-guarantors")
-      .then((r) => r.json())
-      .then((b) => setGuarantorList(b.last ?? null))
-      .catch(() => setGuarantorList(null));
-  }, [open, guarantorList]);
-
-  // The main program's whole guarantor list, replacing the one before.
-  const importGuarantors = async () => {
-    if (!guarantorFile) return;
-    setImporting(true);
-    setError(null);
-    setImportNotice(null);
-    try {
-      const data = new FormData();
-      data.append("file", guarantorFile);
-      const res = await fetch("/api/loan-guarantors", { method: "POST", body: data });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(body.error || "นำเข้าไฟล์ผู้ค้ำประกันไม่สำเร็จ");
-        return;
-      }
-      setGuarantorList(body.import);
-      setGuarantorFile(null);
-      setImportNotice(
-        `นำเข้าผู้ค้ำประกัน ${body.import.rows.toLocaleString("th-TH")} รายการ ของ ${body.import.contracts.toLocaleString("th-TH")} สัญญาแล้ว`
-      );
-    } finally {
-      setImporting(false);
-    }
-  };
 
   useEffect(() => {
     try {
@@ -206,17 +246,22 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
         return;
       }
       const p = body as Prefill;
-      const list: FormContract[] = p.contracts.map((c, i) => ({
-        id: `c${i}`,
-        include: c.balance > 0,
-        label: contractLabelFromReport(c.type, c.contractNo),
-        contractNo: c.contractNo ?? "",
-        contractDate: "",
-        loanAmount: "",
-        balance: String(c.balance),
-        rate: "5.25",
-        payment: c.payment,
-      }));
+      const detailOf = new Map((p.contractDetails ?? []).map((d) => [d.contractNo, d]));
+      const list: FormContract[] = p.contracts.map((c, i) => {
+        const d = c.contractNo ? detailOf.get(c.contractNo) : undefined;
+        return {
+          id: `c${i}`,
+          include: c.balance > 0,
+          label: contractLabelFromReport(c.type, c.contractNo),
+          systemNo: c.contractNo ?? undefined,
+          contractNo: c.contractNo ? paperContractNo(c.contractNo) : "",
+          contractDate: d?.approvedAt ? longThaiDate(d.approvedAt) : "",
+          loanAmount: d?.approvedAmount != null ? String(d.approvedAmount) : "",
+          balance: String(c.balance),
+          rate: "5.25",
+          payment: c.payment,
+        };
+      });
       const ticked = list.filter((c) => c.include);
       setPrefill(p);
       setBorrowerName(p.name ?? "");
@@ -228,7 +273,7 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
       );
       // The guarantors from the main program's list, each ticked on the
       // contracts they stand behind; an empty row to type into otherwise.
-      const idOf = new Map(list.map((c) => [c.contractNo, c.id]));
+      const idOf = new Map(list.map((c) => [c.systemNo ?? c.contractNo, c.id]));
       const fromList = (p.guarantors ?? []).map((g) => ({
         key: key(),
         name: g.name,
@@ -341,31 +386,19 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
             เลือกสมาชิก ระบบใส่เดือนที่หักไม่ได้ ยอดค้าง สัญญาจากรายงานหุ้นหนี้ และผู้ค้ำประกันจากไฟล์ผู้ค้ำให้ — กรอกวันที่/วงเงินของสัญญา
             และยอดแยกรายสัญญาจากโปรแกรมสหกรณ์ แล้วดาวน์โหลดเป็นไฟล์ Word (หนังสือผู้กู้ 1 ฉบับ และผู้ค้ำแต่ละกลุ่ม)
           </p>
-          <div className="flex flex-wrap items-center gap-2 rounded bg-slate-50 px-2 py-1.5 text-xs">
-            <span className="text-slate-600">
-              ไฟล์ผู้ค้ำประกัน:{" "}
-              {guarantorList === undefined
-                ? "…"
-                : guarantorList
-                  ? `${guarantorList.fileName ?? ""} · ${guarantorList.contracts.toLocaleString("th-TH")} สัญญา · นำเข้า ${thaiDateTime(guarantorList.createdAt)}`
-                  : "ยังไม่ได้นำเข้า"}
-            </span>
-            <input
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={(e) => setGuarantorFile(e.target.files?.[0] ?? null)}
-              className="text-xs"
-              aria-label="ไฟล์ผู้ค้ำประกัน"
+          <div className="space-y-1">
+            <ProgramFileImport
+              label="ไฟล์ผู้ค้ำประกัน (คนค้ำประกันสัญญา)"
+              endpoint="/api/loan-guarantors"
+              describe={(l) => `${l.fileName ?? ""} · ${(l.contracts ?? 0).toLocaleString("th-TH")} สัญญา · นำเข้า ${thaiDateTime(l.createdAt)}`}
+              done={(l) => `นำเข้าผู้ค้ำประกัน ${l.rows.toLocaleString("th-TH")} รายการ ของ ${(l.contracts ?? 0).toLocaleString("th-TH")} สัญญาแล้ว`}
             />
-            <button
-              type="button"
-              onClick={importGuarantors}
-              disabled={!guarantorFile || importing}
-              className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-50"
-            >
-              {importing ? "กำลังนำเข้า…" : "นำเข้าไฟล์ผู้ค้ำประกัน"}
-            </button>
-            {importNotice && <span className="text-emerald-700">{importNotice}</span>}
+            <ProgramFileImport
+              label="ไฟล์สัญญา (หนี้คงเหลือ — วันที่/วงเงินอนุมัติ)"
+              endpoint="/api/loan-contracts"
+              describe={(l) => `${l.fileName ?? ""} · ${l.rows.toLocaleString("th-TH")} สัญญา · นำเข้า ${thaiDateTime(l.createdAt)}`}
+              done={(l) => `นำเข้าสัญญา ${l.rows.toLocaleString("th-TH")} สัญญาแล้ว`}
+            />
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div>
@@ -422,6 +455,13 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
 
               <div>
                 <p className="font-medium mb-1">สัญญาที่ผิดนัด</p>
+                <p className="text-xs text-slate-500 mb-1">
+                  {prefill.contractsFromList
+                    ? "ไม่พบสมาชิกนี้ในรายงานหุ้นหนี้ล่าสุด — สัญญาและยอดคงเหลือมาจากไฟล์สัญญา (หนี้คงเหลือ)"
+                    : prefill.contractImport
+                      ? `เลขที่ วันที่ และวงเงินสัญญาจากไฟล์สัญญา ${prefill.contractImport.fileName ?? ""} (นำเข้า ${thaiDateTime(prefill.contractImport.createdAt)}) — ตรวจแล้วแก้ได้`
+                      : "ยังไม่ได้นำเข้าไฟล์สัญญา (หนี้คงเหลือ) — กรอกวันที่และวงเงินเอง หรือนำเข้าไฟล์ด้านบน"}
+                </p>
                 {contracts.length === 0 && (
                   <p className="text-xs text-amber-700">ไม่พบสัญญาของสมาชิกนี้ในรายงานหุ้นหนี้ล่าสุด — เพิ่มสัญญาเอง</p>
                 )}
@@ -449,6 +489,7 @@ export default function DefaultNoticePanel({ request = null }: { request?: Notic
                           </td>
                           <td className="pr-1">
                             <input value={c.contractNo} onChange={(e) => setContract(c.id, { contractNo: e.target.value })} placeholder="640/2562" className={`${input} w-28`} />
+                            {c.systemNo && c.systemNo !== c.contractNo && <span className="block text-xs text-slate-400">{c.systemNo}</span>}
                           </td>
                           <td className="pr-1">
                             <input value={c.contractDate} onChange={(e) => setContract(c.id, { contractDate: e.target.value })} placeholder="31 พฤษภาคม 2562" className={`${input} w-40`} />

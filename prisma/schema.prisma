@@ -1438,3 +1438,24 @@ model LoanGuarantor {
   @@index([contractNo])
   @@index([memberNumber])
 }
+
+// Each loan contract as the main program lists it (หนี้คงเหลือ.xlsx:
+// เลขที่สัญญา, เลขสมาชิก, วันที่อนุมัติ, วงเงินอนุมัติ, หนี้คงเหลือ) — the
+// date and amount a default-notice letter cites the contract by, which the
+// share-and-debt report does not print. Each import replaces the last.
+model ContractImport {
+  id        String   @id @default(cuid())
+  fileName  String?
+  rows      Int
+  createdAt DateTime @default(now())
+}
+
+model LoanContract {
+  contractNo     String    @id
+  memberNumber   String
+  approvedAt     DateTime?
+  approvedAmount Float?
+  balance        Float?
+
+  @@index([memberNumber])
+}
