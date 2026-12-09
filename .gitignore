@@ -11,3 +11,6 @@ npm-debug.log*
 # (names, LINE user IDs) imported via scripts/import-org-data.ts.
 *.xlsx
 *.xls
+
+# Made-up test workbooks (no member data) — see tests/legacyXls.test.ts.
+!tests/fixtures/*.xls
