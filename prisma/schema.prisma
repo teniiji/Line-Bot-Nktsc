@@ -1410,3 +1410,31 @@ model AuditLog {
   @@index([model, createdAt])
   @@index([actorId, createdAt])
 }
+
+// Who guarantees each loan contract, from the cooperative's main program
+// (คนค้ำประกันสัญญา.xlsx: เลขที่สัญญา, ลำดับ, เลขสมาชิก, ชื่อ - สกุล). The
+// file is the whole list, so each import replaces the last. Read by the
+// default-notice letters (lib/defaultNotice.ts) to fill in the guarantors
+// of a member's contracts.
+model GuarantorImport {
+  id        String   @id @default(cuid())
+  fileName  String?
+  rows      Int
+  contracts Int
+  createdAt DateTime @default(now())
+}
+
+model LoanGuarantor {
+  id           String  @id @default(cuid())
+  contractNo   String
+  seq          Int
+  memberNumber String
+  name         String
+  // "ทุนเรือนหุ้น…": the loan is secured by the borrower's own shares, not
+  // by another member — nobody to write to.
+  shareCollateral Boolean @default(false)
+
+  @@unique([contractNo, seq])
+  @@index([contractNo])
+  @@index([memberNumber])
+}
