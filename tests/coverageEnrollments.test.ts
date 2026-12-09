@@ -56,3 +56,43 @@ describe("the file with the applications made since", () => {
     expect(rows.find((r) => r.memberNumber === "8")).toBeUndefined();
   });
 });
+
+// สสอค. ตุลาคม 69 recorded in December, after the 31 Oct file was loaded.
+describe("applications recorded after the file was loaded", () => {
+  const loadedAt = new Date("2026-12-01T00:00:00Z");
+  const late = { createdAt: new Date("2026-12-09T02:10:00Z"), status: "approved" };
+
+  it("counts an association applied for before the file's date but recorded after it was loaded", () => {
+    const [m] = applyEnrollments([member("29830")], [ev("29830", "sok", "enroll", "2026-10-16", late)], fileDate, loadedAt);
+    expect(m.hasSok).toBe(true);
+    expect(m.changes).toHaveLength(1);
+  });
+
+  it("adds a member the file does not have at all", () => {
+    const rows = applyEnrollments([], [ev("29830", "sok", "enroll", "2026-10-16", late), ev("29830", "scs", "enroll", "2026-10-16", late)], fileDate, loadedAt);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ memberNumber: "29830", hasSok: true, hasScs: true, notInFile: true });
+  });
+
+  it("still leaves out what was recorded before the file was loaded, and a late relative", () => {
+    const early = { createdAt: new Date("2026-11-20T00:00:00Z") };
+    const [m] = applyEnrollments(
+      [member("1", { relativeCount: 1 })],
+      [ev("1", "scs", "enroll", "2026-10-01", early), ev("1", "relative", "enroll", "2026-10-20", late)],
+      fileDate,
+      loadedAt
+    );
+    // The file may already count that relative; counting it again would be twice.
+    expect(m).toMatchObject({ hasScs: false, relativeCount: 1 });
+  });
+
+  it("changes nothing the file already shows", () => {
+    const [m] = applyEnrollments([member("1", { hasSok: true })], [ev("1", "sok", "enroll", "2026-10-16", late)], fileDate, loadedAt);
+    expect(m.hasSok).toBe(true);
+  });
+
+  it("does not count a rejected one", () => {
+    const [m] = applyEnrollments([member("1")], [ev("1", "sok", "enroll", "2026-10-16", { ...late, status: "rejected" })], fileDate, loadedAt);
+    expect(m.hasSok).toBe(false);
+  });
+});

@@ -99,7 +99,10 @@ export async function loadCoverageRows(
   rates: CoverageRates,
   since: Date | null = null,
   shareReportId: string | null = null,
-  sscMembers: Set<string> | null = null
+  sscMembers: Set<string> | null = null,
+  // When the yearly file was loaded: applications recorded after it count
+  // whatever their date (lib/coverageEnrollments.ts — lateRecorded).
+  loadedAt: Date | null = null
 ): Promise<CoverageRow[]> {
   const members = await prisma.memberCoverage.findMany({ where: { snapshotId } });
 
@@ -153,7 +156,10 @@ export async function loadCoverageRows(
 
   if (!since) return (await withShares(inputs)).map((m) => withCollateral(m, rates));
   const events = await prisma.coverageEnrollment.findMany({
-    where: { applicationDate: { gt: since }, status: { not: "rejected" } },
+    where: {
+      status: { not: "rejected" },
+      OR: [{ applicationDate: { gt: since } }, ...(loadedAt ? [{ createdAt: { gt: loadedAt } }] : [])],
+    },
     select: {
       memberNumber: true,
       memberName: true,
@@ -165,9 +171,10 @@ export async function loadCoverageRows(
       applicationDate: true,
       insuredSum: true,
       annualPremium: true,
+      createdAt: true,
     },
   });
-  return (await withShares(applyEnrollments(inputs, events, since))).map((m) => withCollateral(m, rates));
+  return (await withShares(applyEnrollments(inputs, events, since, loadedAt))).map((m) => withCollateral(m, rates));
 }
 
 // Members the share-and-debt report prints as having left (ลาออกวันที่ …).
@@ -202,7 +209,8 @@ export async function loadRound(
     ratesWithSsc(snapshot, ssc),
     searchParams.get("enrollments") === "0" ? null : enrollmentsSince(snapshot),
     applyShares ? shareReport.id : null,
-    ssc?.members ?? null
+    ssc?.members ?? null,
+    snapshot.createdAt
   );
   const { rows, dropped } = dropResigned(all, shareReport ? await resignedMembers(shareReport.id) : null);
   return {

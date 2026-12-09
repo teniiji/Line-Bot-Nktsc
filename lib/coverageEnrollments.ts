@@ -2,10 +2,11 @@
 // and cancellations recorded since (lib/enrollment.ts) laid over it.
 //
 // An application counts from its application date, as the cooperative
-// decided, so a pending one counts too; a rejected one does not. Only those
-// made after the file's date are applied — the file already holds the rest.
-// Applied in date order, so an application then a cancellation leaves the
-// member out.
+// decided, so a pending one counts too; a rejected one does not. Those made
+// after the file's date are applied — the file already holds the rest — and
+// so are those recorded after the file was loaded, whatever their date (see
+// lateRecorded below). Applied in date order, so an application then a
+// cancellation leaves the member out.
 
 import type { CoverageInput } from "./coverage";
 
@@ -20,6 +21,24 @@ export interface EnrollmentEvent {
   applicationDate: Date;
   insuredSum: number | null;
   annualPremium: number | null;
+  // When it was recorded here. Absent on callers that do not need it.
+  createdAt?: Date;
+}
+
+// An association's list arrives weeks after its round: สสอค. ตุลาคม 69 came
+// in December, after the yearly file (as of 31 Oct) had been loaded — and
+// that file did not have those members, its own data being older still. By
+// application date alone they were "before the file", so the file was taken
+// to hold them, and 29830's สสอค. never reached คำนวณก่อนกู้.
+//
+// What is recorded after the file was loaded is something the file could
+// not have been told about, so it is applied too — but only where applying
+// it again changes nothing if the file did have it after all: an
+// association or life policy held or not held. A relative is a count, and
+// one the file already counted would be counted twice; those still go by
+// date alone.
+export function lateRecorded(e: EnrollmentEvent, loadedAt: Date | null): boolean {
+  return !!loadedAt && !!e.createdAt && e.createdAt.getTime() > loadedAt.getTime() && e.product !== "relative";
 }
 
 // What happened to a member since the file, shown beside them.
@@ -42,14 +61,18 @@ const ASSOC_FLAG = { sok: "hasSok", scs: "hasScs", sst: "hasSst", ssk: "hasSsk" 
 export function applyEnrollments(
   members: CoverageInput[],
   events: EnrollmentEvent[],
-  since: Date
+  since: Date,
+  // When the yearly file was loaded (CoverageSnapshot.createdAt).
+  loadedAt: Date | null = null
 ): WithChanges<CoverageInput>[] {
   const byMember = new Map<string, WithChanges<CoverageInput>>(
     members.map((m) => [m.memberNumber, { ...m, changes: [], notInFile: false }])
   );
 
   const applicable = events
-    .filter((e) => e.status !== "rejected" && e.applicationDate.getTime() > since.getTime())
+    .filter(
+      (e) => e.status !== "rejected" && (e.applicationDate.getTime() > since.getTime() || lateRecorded(e, loadedAt))
+    )
     .sort((a, b) => a.applicationDate.getTime() - b.applicationDate.getTime());
 
   for (const e of applicable) {
