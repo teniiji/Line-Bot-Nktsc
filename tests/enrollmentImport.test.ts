@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellDate,
   ApplicantSheetError,
   SKIP,
   YEARLY_FILE,
@@ -35,6 +36,7 @@ describe("parseApplicantSheet", () => {
       relativeMark: null,
       name: "นางณัฎฐณิชา สีดามุย",
       round: "11/69",
+      appliedOn: null,
       amount: 5180,
       insuredSum: null,
       annualPremium: null,
@@ -114,7 +116,7 @@ describe("planApplicants", () => {
     expect(relative[0]).toMatchObject({ action: "skip", reason: SKIP.recorded });
 
     const life = planApplicants(
-      [{ rowNumber: 2, memberNumber: "29689", relativeMark: null, name: null, round: null, amount: null, insuredSum: null, annualPremium: 9600 }],
+      [{ rowNumber: 2, memberNumber: "29689", relativeMark: null, name: null, round: null, appliedOn: null, amount: null, insuredSum: null, annualPremium: 9600 }],
       { ...ctx, product: "life" }
     );
     expect(life[0]).toMatchObject({ action: "skip", reason: SKIP.noLife });
@@ -129,5 +131,51 @@ describe("parseApplicantSheet on the yearly file", () => {
       [753, "นายกมล ราชบัณฑิต", "หน่วย", 1000, 0, 0, 0, null, null, null, null],
     ];
     expect(() => parseApplicantSheet([[["สมาชิกทั้งสหกรณ์"]], yearly])).toThrow(YEARLY_FILE);
+  });
+});
+
+// สสอค. ตุลาคม 69: each row carries the day the member applied, and no round.
+// Without reading it every applicant took the date staff chose for the file.
+const SOK_MONTHLY = [
+  ["ลำดับ", "เลขสมาชิก", "ชื่อ - สกุล", "ชื่อ - สกุล", "เลขที่บัตรประชาชน", "วันเกิด", "วันที่สมัคร", "วันที่สมัคร", "ค่าธรรมเนียม"],
+  ["1.", 29092, "นางสาววนิดา  ทะขุ่ย", "นางสาววนิดา  ทะขุ่ย", "1430600150563", "18/12/2534", "02/10/2569", "02/10/2569", 50],
+  ["2.", 30027, "นายอาทิตย์  พันสีทุม", "นายอาทิตย์  พันสีทุม", "3430200289714", "18/07/2525", "05/10/2569", "05/10/2569", 50],
+];
+
+describe("an applicant list with each member's วันที่สมัคร", () => {
+  it("records each member on the day they applied", () => {
+    const { rows } = parseApplicantSheet([SOK_MONTHLY]);
+    expect(rows.map((r) => [r.memberNumber, r.appliedOn])).toEqual([
+      ["29092", "2026-10-02"],
+      ["30027", "2026-10-05"],
+    ]);
+    const plan = planApplicants(rows, {
+      product: "sok",
+      defaultDate: "2026-12-09",
+      roster: new Map([
+        ["29092", { memberName: "นางสาววนิดา ทะขุ่ย" }],
+        ["30027", { memberName: "นายอาทิตย์ พันสีทุม" }],
+      ]),
+      recorded: [],
+      inYearlyFile: new Set(),
+    });
+    expect(plan.map((p) => p.applicationDate)).toEqual(["2026-10-02", "2026-10-05"]);
+  });
+});
+
+describe("cellDate", () => {
+  it("reads the ways a date arrives in a sheet", () => {
+    expect(cellDate("02/10/2569")).toBe("2026-10-02");
+    expect(cellDate("2/10/69")).toBe("2026-10-02");
+    expect(cellDate("02-10-2026")).toBe("2026-10-02");
+    expect(cellDate(new Date(Date.UTC(2026, 9, 2)))).toBe("2026-10-02");
+    expect(cellDate(46297)).toBe("2026-10-02");
+  });
+
+  it("gives nothing for what is not a date", () => {
+    expect(cellDate("31/02/2569")).toBeNull();
+    expect(cellDate("")).toBeNull();
+    expect(cellDate(null)).toBeNull();
+    expect(cellDate(50)).toBeNull();
   });
 });

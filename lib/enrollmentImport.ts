@@ -30,6 +30,8 @@ export interface ApplicantRow {
   relativeMark: string | null;
   name: string | null;
   round: string | null;
+  // The row's own วันที่สมัคร, when the list has one (YYYY-MM-DD).
+  appliedOn: string | null;
   amount: number | null;
   insuredSum: number | null;
   annualPremium: number | null;
@@ -82,6 +84,7 @@ export function parseApplicantSheet(pages: unknown[][][]): { rows: ApplicantRow[
       const first = findCol(header, ["ชื่อ"], true);
       const last = findCol(header, ["สกุล", "นามสกุล"], true);
       const round = findCol(header, ["รอบ"], true);
+      const applied = findCol(header, ["วันที่สมัคร"], true);
       const amount = findCol(header, ["จำนวนเรียกเก็บ", "ยอดเรียกเก็บ"]);
       const insured = findCol(header, ["วงเงินคุ้มครอง", "ทุนประกัน"]);
       const premium = findCol(header, ["เบี้ยประกัน"]);
@@ -103,6 +106,7 @@ export function parseApplicantSheet(pages: unknown[][][]): { rows: ApplicantRow[
           relativeMark: m[1] || null,
           name,
           round: round >= 0 ? text(row[round]) : null,
+          appliedOn: applied >= 0 ? cellDate(row[applied]) : null,
           amount: amount >= 0 ? num(row[amount]) : null,
           insuredSum: insured >= 0 ? num(row[insured]) : null,
           annualPremium: premium >= 0 ? num(row[premium]) : null,
@@ -125,6 +129,31 @@ export function roundDate(round: string | null): string | null {
   if (year < 100) year += 2500;
   if (year > 2400) year -= 543;
   return `${year}-${String(month).padStart(2, "0")}-01`;
+}
+
+// A วันที่สมัคร cell as YYYY-MM-DD: "02/10/2569" as the associations type
+// it (day first, Buddhist year), a date cell, or Excel's day number.
+export function cellDate(v: unknown): string | null {
+  const iso = (y: number, m: number, d: number) => {
+    if (y > 2400) y -= 543;
+    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || y > 2200) return null;
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (date.getUTCMonth() !== m - 1) return null;
+    return date.toISOString().slice(0, 10);
+  };
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? null : iso(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
+  }
+  if (typeof v === "number") {
+    if (v < 20000 || v > 80000) return null;
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+  const m = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})$/.exec(String(v ?? "").trim());
+  if (!m) return null;
+  let year = Number(m[3]);
+  if (year < 100) year += 2500;
+  return iso(year, Number(m[2]), Number(m[1]));
 }
 
 // Titles and spaces aside, so "นางสาว อภิญญา  พิเภก" matches "อภิญญา พิเภก".
@@ -193,7 +222,9 @@ export function planApplicants(rows: ApplicantRow[], ctx: PlanContext): PlannedR
   return rows.map((row) => {
     const relative = !!row.relativeMark;
     const product: EnrollmentProduct = relative ? "relative" : ctx.product;
-    const applicationDate = roundDate(row.round) ?? ctx.defaultDate;
+    // The day the member applied, when the list says; else the start of the
+    // round; else the date staff chose for the whole file.
+    const applicationDate = row.appliedOn ?? roundDate(row.round) ?? ctx.defaultDate;
     const member = ctx.roster.get(row.memberNumber);
     const out = (action: PlanAction, reason: string | null = null): PlannedRow => ({
       ...row,
