@@ -1,14 +1,15 @@
 import ExcelJS from "exceljs";
 import { looksLikeLegacyXls, looksLikeZip, repairZip, toArrayBuffer } from "./xlsxRepair";
 import { looksLikeHtml, parseHtmlTableRows } from "./htmlTable";
+import { readLegacyXls } from "./legacyXls";
 
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 // The bank exports statements as .xls, but those files are ZIP-based
 // (xlsx content behind an old extension) and ExcelJS reads them fine — so
 // the extension is accepted and the parse itself decides. A genuinely old
-// BIFF .xls throws, and the caller turns that into a message telling staff
-// to re-save it as .xlsx, which is a step they already do locally.
+// BIFF .xls is read by lib/legacyXls.ts; only one that cannot be read gets
+// the message telling staff to re-save it as .xlsx.
 export const ALLOWED_EXTENSIONS = [".xlsx", ".xls"];
 
 export function checkUploadedFile(file: unknown): { file: File } | { error: string } {
@@ -32,11 +33,12 @@ export function checkUploadedFile(file: unknown): { file: File } | { error: stri
 // from the entries that are still in the file is the same repair, and it is
 // what lets the .xls files that used to work keep working.
 async function loadWorkbook(buffer: ArrayBuffer): Promise<ExcelJS.Workbook> {
-  // An old-format .xls is refused before ExcelJS sees it: ExcelJS does not
-  // throw on one, it returns a workbook with no sheets, and every route then
+  // An old-format .xls is read before ExcelJS sees it: ExcelJS does not throw
+  // on one, it returns a workbook with no sheets, and every route then
   // reported a missing heading ("ไม่พบหัวคอลัมน์ …") in a file that plainly
-  // has it — สสอค. ตุลาคม 69.xls.
-  if (looksLikeLegacyXls(Buffer.from(buffer))) throw new UnreadableFileError(LEGACY_XLS_ERROR);
+  // has it — สสอค. ตุลาคม 69.xls. Its values go into an ExcelJS workbook so
+  // every reader below handles it the same as an .xlsx.
+  if (looksLikeLegacyXls(Buffer.from(buffer))) return legacyWorkbook(Buffer.from(buffer));
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer);
@@ -52,6 +54,38 @@ async function loadWorkbook(buffer: ArrayBuffer): Promise<ExcelJS.Workbook> {
     await repaired.xlsx.load(toArrayBuffer(repairZip(data)));
     return repaired;
   }
+}
+
+function legacyWorkbook(data: Buffer): ExcelJS.Workbook {
+  let sheets;
+  try {
+    sheets = readLegacyXls(data);
+  } catch {
+    throw new UnreadableFileError(LEGACY_XLS_ERROR);
+  }
+  const workbook = new ExcelJS.Workbook();
+  const used = new Set<string>();
+  sheets.forEach((sheet, index) => {
+    // ExcelJS holds sheet names to the .xlsx rules; an .xls is looser.
+    let name = sheet.name.replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 31) || `Sheet${index + 1}`;
+    while (used.has(name.toLowerCase())) name = `${name.slice(0, 27)} (${index + 1})`;
+    used.add(name.toLowerCase());
+    const ws = workbook.addWorksheet(name);
+    sheet.rows.forEach((row, r) => {
+      row.forEach((value, c) => {
+        if (value !== null && value !== undefined) ws.getCell(r + 1, c + 1).value = value as ExcelJS.CellValue;
+      });
+    });
+    for (const [top, bottom, left, right] of sheet.merges) {
+      if (top === bottom && left === right) continue;
+      try {
+        ws.mergeCells(top + 1, left + 1, bottom + 1, right + 1);
+      } catch {
+        // Overlapping ranges: the values are what matter.
+      }
+    }
+  });
+  return workbook;
 }
 
 // What a workbook holds, so an upload can be pointed at the right sheet.
