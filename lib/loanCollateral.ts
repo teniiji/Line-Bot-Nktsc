@@ -19,7 +19,7 @@
 // a note saying how far the cover runs — it was once left out of มั่นใจได้,
 // which turned down members of 72 whose policy covers them for years yet.
 
-import { parseUndeducted, type AssocKey, type CoverageRates } from "./coverage";
+import { parseUndeducted, welfareOf, type AssocKey, type CoverageRates } from "./coverage";
 
 export interface LoanSettings {
   // The age past which the group policy no longer covers.
@@ -131,14 +131,15 @@ export function assessLoan(
     items.push({ key: a.product, label: a.label, amount: rates[a.rate] ?? 0, sure: reasons.length === 0, note: reasons.join(" · ") || null });
   }
 
-  const rawWelfare = Math.max(0, m.sharePeriods ?? 0) * rates.welfarePerPeriod;
-  const welfare = Math.min(rawWelfare, rates.welfareCap);
+  const w = welfareOf(m.sharePeriods, rates);
   items.push({
     key: "welfare",
     label: "สวัสดิการสหกรณ์",
-    amount: welfare,
+    amount: w.amount,
     sure: true,
-    note: `${m.sharePeriods ?? 0} งวด × ${rates.welfarePerPeriod.toLocaleString("th-TH")}${rawWelfare > rates.welfareCap ? " (เต็มเพดาน)" : ""}`,
+    note: w.belowMin
+      ? `${m.sharePeriods ?? 0} งวด — ยังไม่ครบ ${rates.welfareMinPeriods} งวด ไม่ได้สวัสดิการ`
+      : `${m.sharePeriods ?? 0} งวด × ${rates.welfarePerPeriod.toLocaleString("th-TH")}${w.capped ? ` (เต็มเพดาน ${rates.welfareCap.toLocaleString("th-TH")})` : ""}`,
   });
 
   const total = round2(items.reduce((s, i) => s + i.amount, 0));

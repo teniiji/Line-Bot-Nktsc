@@ -36,6 +36,7 @@ interface Snapshot {
   benefitSsc?: number;
   welfarePerPeriod: number;
   welfareCap: number;
+  welfareMinPeriods: number;
   createdAt: string;
 }
 
@@ -141,7 +142,9 @@ function Breakdown({ r, s }: { r: CoverageRow; s: Snapshot }) {
         {line(
           "สวัสดิการสหกรณ์",
           r.welfare,
-          `(${r.sharePeriods ?? 0} งวด × ${baht(s.welfarePerPeriod)}${r.welfareCapped ? " · เต็มเพดาน" : ""})`
+          (r.sharePeriods ?? 0) < (s.welfareMinPeriods ?? 0)
+            ? `(${r.sharePeriods ?? 0} งวด — ยังไม่ครบ ${s.welfareMinPeriods} งวด)`
+            : `(${r.sharePeriods ?? 0} งวด × ${baht(s.welfarePerPeriod)}${r.welfareCapped ? " · เต็มเพดาน" : ""})`
         )}
         <div className="border-t border-slate-200 pt-1 font-medium">{line("หลักประกันรวม", r.total)}</div>
         {line(
@@ -362,8 +365,8 @@ export default function CoveragePanel() {
                 หลักประกันรวม = หุ้น + ทุนประกันชีวิต + เงินสงเคราะห์ฌาปนกิจเฉพาะสมาคมที่เจ้าตัวเป็นสมาชิก
                 {snapshot &&
                   ` (สสอค ${baht(snapshot.benefitSok)} / สส.ชสอ ${baht(snapshot.benefitScs)} / สส.สท ${baht(snapshot.benefitSst)} / สส.สก ${baht(snapshot.benefitSsk)}${snapshot.benefitSsc ? ` / สสค ${baht(snapshot.benefitSsc)}` : ""})`}{" "}
-                + สวัสดิการสหกรณ์ (งวดหุ้น × {baht(snapshot?.welfarePerPeriod ?? 2500)} ไม่เกิน{" "}
-                {baht(snapshot?.welfareCap ?? 600000)}) ฌาปนกิจของญาติไม่นับ
+                + สวัสดิการสหกรณ์ (ตั้งแต่ {snapshot?.welfareMinPeriods ?? 20} งวดหุ้นขึ้นไป งวดหุ้น ×{" "}
+                {baht(snapshot?.welfarePerPeriod ?? 2500)} ไม่เกิน {baht(snapshot?.welfareCap ?? 500000)}) ฌาปนกิจของญาติไม่นับ
               </p>
               <p className="mt-1">
                 นำเข้าจากไฟล์ สมาชิกทำประกันและฌาปนกิจ_ปี.xlsx (ชีต &quot;รายชื่อ&quot;) อ่านคอลัมน์จากหัวตาราง

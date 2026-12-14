@@ -1201,7 +1201,10 @@ model CoverageSnapshot {
   benefitSst       Int      @default(450000)
   benefitSsk       Int      @default(350000)
   welfarePerPeriod Int      @default(2500)
-  welfareCap       Int      @default(600000)
+  welfareCap       Int      @default(500000)
+  // Welfare counts only from this many share instalments on; a member with
+  // fewer has none.
+  welfareMinPeriods Int     @default(20)
   isCurrent        Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt

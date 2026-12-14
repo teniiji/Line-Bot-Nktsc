@@ -9,7 +9,7 @@ import type { CoverageChange } from "./coverageEnrollments";
 //   ฌาปนกิจ            each cremation association the member belongs to
 //                       themselves — a relative's membership pays the
 //                       relative's family, not this debt, so it never counts
-//   สวัสดิการสหกรณ์      งวดหุ้น × 2,500, capped at 600,000
+//   สวัสดิการสหกรณ์      งวดหุ้น × 2,500 from 20 instalments on, capped at 500,000
 //
 // The amounts per association and the welfare rate belong to the import round
 // (CoverageSnapshot), not to this file, so a change of rate is a setting and
@@ -22,6 +22,9 @@ export interface CoverageRates {
   benefitSsk: number;
   welfarePerPeriod: number;
   welfareCap: number;
+  // The fewest share instalments that earn welfare at all (20). Absent on
+  // rates from before it existed: none.
+  welfareMinPeriods?: number;
   // สสค.'s benefit, from its latest member list (lib/sscRoster.ts); 0 when
   // none has been imported.
   benefitSsc?: number;
@@ -33,8 +36,22 @@ export const DEFAULT_RATES: CoverageRates = {
   benefitSst: 450000,
   benefitSsk: 350000,
   welfarePerPeriod: 2500,
-  welfareCap: 600000,
+  welfareCap: 500000,
+  welfareMinPeriods: 20,
 };
+
+// The cooperative's welfare on a member's death: so much per share
+// instalment, from the minimum number of instalments on, up to the cap —
+// 20 instalments and up × 2,500, at most 500,000.
+export function welfareOf(
+  sharePeriods: number | null | undefined,
+  rates: Pick<CoverageRates, "welfarePerPeriod" | "welfareCap" | "welfareMinPeriods">
+): { amount: number; capped: boolean; belowMin: boolean } {
+  const periods = Math.max(0, sharePeriods ?? 0);
+  const belowMin = periods < (rates.welfareMinPeriods ?? 0);
+  const raw = belowMin ? 0 : periods * rates.welfarePerPeriod;
+  return { amount: Math.min(raw, rates.welfareCap), capped: raw > rates.welfareCap, belowMin };
+}
 
 export interface CoverageInput {
   memberNumber: string;
@@ -94,8 +111,8 @@ export function computeCollateral(m: CoverageInput, rates: CoverageRates = DEFAU
     (m.hasSst ? rates.benefitSst : 0) +
     (m.hasSsk ? rates.benefitSsk : 0) +
     (m.hasSsc ? (rates.benefitSsc ?? 0) : 0);
-  const rawWelfare = Math.max(0, m.sharePeriods ?? 0) * rates.welfarePerPeriod;
-  const welfare = Math.min(rawWelfare, rates.welfareCap);
+  const w = welfareOf(m.sharePeriods, rates);
+  const welfare = w.amount;
   const shares = m.shares || 0;
   const total = round2(shares + m.insuredSum + cremation + welfare);
   const debt = m.debt ?? 0;
@@ -104,7 +121,7 @@ export function computeCollateral(m: CoverageInput, rates: CoverageRates = DEFAU
     insuredSum: m.insuredSum,
     cremation,
     welfare,
-    welfareCapped: rawWelfare > rates.welfareCap,
+    welfareCapped: w.capped,
     total,
     debt,
     margin: round2(total - debt),

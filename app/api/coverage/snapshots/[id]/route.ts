@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-const RATE_FIELDS = ["benefitSok", "benefitScs", "benefitSst", "benefitSsk", "welfarePerPeriod", "welfareCap"] as const;
+const RATE_FIELDS = ["benefitSok", "benefitScs", "benefitSst", "benefitSsk", "welfarePerPeriod", "welfareCap", "welfareMinPeriods"] as const;
 
 // Editing a round: its label, its rates, or making it the one the tab shows.
 // Rates are whole baht and never negative; anything else is refused rather

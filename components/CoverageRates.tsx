@@ -16,6 +16,7 @@ interface Rates {
   benefitSsk: number;
   welfarePerPeriod: number;
   welfareCap: number;
+  welfareMinPeriods: number;
 }
 
 const FIELDS: { key: keyof Omit<Rates, "id" | "label">; label: string }[] = [
@@ -25,6 +26,7 @@ const FIELDS: { key: keyof Omit<Rates, "id" | "label">; label: string }[] = [
   { key: "benefitSsk", label: "สส.สก." },
   { key: "welfarePerPeriod", label: "สวัสดิการต่องวดหุ้น" },
   { key: "welfareCap", label: "สวัสดิการสูงสุด" },
+  { key: "welfareMinPeriods", label: "สวัสดิการเริ่มเมื่อครบ (งวดหุ้น)" },
 ];
 
 const input = "border border-slate-300 rounded px-2 py-1.5 text-sm bg-white w-32 text-right";

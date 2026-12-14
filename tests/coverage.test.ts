@@ -81,10 +81,10 @@ describe("computeCollateral", () => {
   it("adds shares, insurance, own cremation and capped welfare", () => {
     const c = computeCollateral(m22495);
     expect(c.cremation).toBe(1200000);
-    expect(c.welfare).toBe(600000);
+    expect(c.welfare).toBe(500000);
     expect(c.welfareCapped).toBe(true);
-    expect(c.total).toBe(5239970);
-    expect(c.margin).toBe(3453246.78);
+    expect(c.total).toBe(5139970);
+    expect(c.margin).toBe(3353246.78);
     expect(c.associations).toBe(2);
   });
 
@@ -94,8 +94,8 @@ describe("computeCollateral", () => {
 
   it("finds a shortfall", () => {
     const c = computeCollateral(m4855);
-    expect(c.total).toBe(1963340);
-    expect(c.margin).toBe(-34800.5);
+    expect(c.total).toBe(1863340);
+    expect(c.margin).toBe(-134800.5);
   });
 
   it("pays welfare per instalment below the cap", () => {
@@ -109,6 +109,17 @@ describe("computeCollateral", () => {
     const c = computeCollateral(m22495, { ...DEFAULT_RATES, benefitSok: 500000, welfareCap: 300000 });
     expect(c.cremation).toBe(1100000);
     expect(c.welfare).toBe(300000);
+  });
+
+  // 20 instalments and up × 2,500, at most 500,000.
+  it("pays welfare only from 20 share instalments on", () => {
+    expect(computeCollateral({ ...m31107, sharePeriods: 19 }).welfare).toBe(0);
+    expect(computeCollateral({ ...m31107, sharePeriods: 20 }).welfare).toBe(50000);
+    expect(computeCollateral({ ...m31107, sharePeriods: 200 }).welfare).toBe(500000);
+    expect(computeCollateral({ ...m31107, sharePeriods: 201 })).toMatchObject({ welfare: 500000, welfareCapped: true });
+    // Rates from before the minimum existed count every instalment.
+    const { welfareMinPeriods: _, ...old } = DEFAULT_RATES;
+    expect(computeCollateral({ ...m31107, sharePeriods: 19 }, old).welfare).toBe(47500);
   });
 
   it("treats a member missing from the share report as owing nothing known", () => {
@@ -142,7 +153,7 @@ describe("filter, sort and summary", () => {
     const s = summarize(rows);
     expect(s.all.count).toBe(3);
     expect(s.short.count).toBe(1);
-    expect(s.short.margin).toBe(-34800.5);
+    expect(s.short.margin).toBe(-134800.5);
     expect(s.premiumFailed).toBe(1);
     expect(s.bands.find((b) => b.label === "76–80")?.shortCount).toBe(1);
     expect(s.bands.find((b) => b.label === "20–30")?.count).toBe(1);
@@ -170,7 +181,7 @@ describe("parseCoverageSheet", () => {
     expect(sheet.rows).toHaveLength(3);
     const [a, b, c] = sheet.rows;
     expect(a).toMatchObject({ memberNumber: "22495", hasSok: true, hasScs: true, hasSst: false, premiumDeducted: true, sharePeriods: 276 });
-    expect(computeCollateral(a).margin).toBe(3453246.78);
+    expect(computeCollateral(a).margin).toBe(3353246.78);
     expect(b).toMatchObject({ memberNumber: "31107", premiumDeducted: false, hasSok: false });
     expect(c).toMatchObject({ memberNumber: "30010", debt: null, debtStatus: "ไม่มีในรายงานหุ้นหนี้" });
   });

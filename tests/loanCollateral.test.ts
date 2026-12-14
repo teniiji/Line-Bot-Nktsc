@@ -73,9 +73,14 @@ describe("assessLoan", () => {
     expect(a.topUp?.possible).toBe(false);
   });
 
+  it("gives no welfare below 20 share instalments, and says why", () => {
+    const a = assessLoan(member({ sharePeriods: 12 }), { amount: 100000, refinance: 0, termMonths: 60 }, DEFAULT_RATES);
+    expect(a.items.find((i) => i.key === "welfare")).toMatchObject({ amount: 0, note: "12 งวด — ยังไม่ครบ 20 งวด ไม่ได้สวัสดิการ" });
+  });
+
   it("caps welfare and the refinanced amount", () => {
     const a = assessLoan(member({ sharePeriods: 400, debt: 100000 }), { amount: 500000, refinance: 900000, termMonths: 60 }, DEFAULT_RATES);
-    expect(a.items.find((i) => i.key === "welfare")).toMatchObject({ amount: 600000 });
+    expect(a.items.find((i) => i.key === "welfare")).toMatchObject({ amount: 500000, note: "400 งวด × 2,500 (เต็มเพดาน 500,000)" });
     expect(a.debtAfter).toBe(500000);
     expect(a.warnings[0]).toContain("ยอดหักกลบมากกว่าหนี้คงเหลือ");
   });

@@ -42,6 +42,7 @@ export function ratesOf(s: CoverageRates): CoverageRates {
     benefitSsk: s.benefitSsk,
     welfarePerPeriod: s.welfarePerPeriod,
     welfareCap: s.welfareCap,
+    welfareMinPeriods: s.welfareMinPeriods,
   };
 }
 

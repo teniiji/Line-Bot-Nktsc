@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const previous = await tx.coverageSnapshot.findFirst({
       where: { isCurrent: true },
       orderBy: { createdAt: "desc" },
-      select: { benefitSok: true, benefitScs: true, benefitSst: true, benefitSsk: true, welfarePerPeriod: true, welfareCap: true },
+      select: { benefitSok: true, benefitScs: true, benefitSst: true, benefitSsk: true, welfarePerPeriod: true, welfareCap: true, welfareMinPeriods: true },
     });
     await tx.coverageSnapshot.updateMany({ where: { isCurrent: true }, data: { isCurrent: false } });
     return tx.coverageSnapshot.create({
