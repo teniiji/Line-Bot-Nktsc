@@ -576,6 +576,9 @@ model LineGroup {
   // Touched by any event from the chat, so a group the bot was added to
   // before this table existed is discovered as soon as somebody posts.
   lastSeenAt DateTime  @default(now())
+  // The one group whose "pin …" messages go into Pinora (lib/pinoraLine.ts).
+  // In every other group the bot stays silent.
+  pinora     Boolean   @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

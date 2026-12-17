@@ -100,6 +100,41 @@ export default function PinoraPanel() {
     setCaptureBoard(boardId ?? "");
   }, [boardId]);
 
+  // ?tab=pinora&pin=<id> — the link the bot answers a LINE pin with — opens
+  // that item.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("pin");
+    if (id) setOpenItem(id);
+  }, []);
+
+  // The LINE group whose "pin …" messages come in here.
+  const [lineGroups, setLineGroups] = useState<{ id: string; name: string | null; note: string | null }[] | null>(null);
+  const [lineGroup, setLineGroup] = useState<string>("");
+  const [lineNotice, setLineNotice] = useState<string | null>(null);
+  // Open at first while no group is set, so the way to set one is seen;
+  // after that it stays as the member of staff leaves it.
+  const [lineOpen, setLineOpen] = useState(false);
+  const loadLineGroups = useCallback(async () => {
+    const res = await fetch("/api/pinora/line-group");
+    if (!res.ok) return;
+    const body = await res.json();
+    setLineGroups(body.groups ?? []);
+    setLineGroup(body.current ?? "");
+    setLineOpen(!body.current);
+  }, []);
+  useEffect(() => {
+    loadLineGroups();
+  }, [loadLineGroups]);
+  const lineGroupRow = lineGroups?.find((g) => g.id === lineGroup);
+  const lineGroupName = lineGroupRow?.note ?? lineGroupRow?.name ?? "";
+  const saveLineGroup = async (id: string) => {
+    setLineNotice(null);
+    if (await send("/api/pinora/line-group", "PUT", { id: id || null })) {
+      setLineGroup(id);
+      setLineNotice(id ? "บันทึกแล้ว — พิมพ์ pin ในกลุ่มนี้เพื่อเก็บเข้า Pinora" : "ปิดรับคำสั่ง pin จาก LINE แล้ว");
+    }
+  };
+
   // Ctrl+K / ⌘K opens the search while this tab is on screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -444,6 +479,45 @@ export default function PinoraPanel() {
             </div>
           )}
         </section>
+
+        <details
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-700"
+          open={lineOpen}
+          onToggle={(e) => setLineOpen((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary className="cursor-pointer font-semibold">
+            เก็บผ่าน LINE{" "}
+            <span className="font-normal text-slate-500">
+              {lineGroup ? `· รับจากกลุ่ม ${lineGroupName}` : "· ยังไม่ได้ตั้งกลุ่ม"}
+            </span>
+          </summary>
+          <div className="mt-3 flex flex-col gap-2">
+            <p className="m-0">
+              ในกลุ่ม LINE ที่เลือกไว้ พิมพ์ <span className="font-mono bg-slate-100 px-1.5 rounded">pin ลิงก์หรือข้อความ #บอร์ด #แท็ก</span> บอตจะเก็บเข้า Pinora แล้วตอบลิงก์กลับ
+              — #คำที่ตรงกับชื่อบอร์ดจะเลือกบอร์ดให้ #คำอื่นเป็นแท็ก
+            </p>
+            <p className="m-0 text-slate-500">
+              รับได้กลุ่มเดียว กลุ่มอื่นบอตยังเงียบเหมือนเดิม · ยังรับไฟล์และรูปไม่ได้ · กลุ่มต้องมีบอตอยู่ก่อน (เชิญ LINE OA เข้ากลุ่มแล้วพิมพ์อะไรสักข้อความ)
+            </p>
+            <label className="flex flex-wrap items-center gap-2">
+              <span>กลุ่มที่รับคำสั่ง pin</span>
+              <select
+                value={lineGroup}
+                onChange={(e) => saveLineGroup(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2 bg-white max-w-full"
+              >
+                <option value="">ไม่รับจาก LINE</option>
+                {lineGroups?.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.note ?? g.name ?? "กลุ่มไม่มีชื่อ"}
+                    {g.note && g.name ? ` (${g.name})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {lineNotice && <p className="m-0 text-green-700">{lineNotice}</p>}
+          </div>
+        </details>
       </main>
 
       {searchOpen && (

@@ -30,6 +30,7 @@ import { withConversationLock } from "@/lib/conversationLock";
 import { isFeatureEnabled, MESSAGING_ENABLED } from "@/lib/featureFlags";
 import { claimHandoff, sendDueHandoffReminders } from "@/lib/agent/handoffs";
 import { parseClaimPostback } from "@/lib/staffHandoff";
+import { handlePinMessage } from "@/lib/pinoraLineStore";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -151,8 +152,10 @@ async function buildUserContent(
 // it answers one-to-one only, which is what keeps a member's financial
 // questions out of a room full of their colleagues — so the whole job here is
 // bookkeeping: knowing which chats the bot is in, so staff can point a unit's
-// or a department's notifications at one.
-async function handleGroupEvent(event: webhook.Event, ref: GroupRef): Promise<void> {
+// or a department's notifications at one. The one exception is the staff
+// group chosen for Pinora, where a message starting "pin" is saved and
+// answered (lib/pinoraLine.ts).
+async function handleGroupEvent(event: webhook.Event, ref: GroupRef, origin: string): Promise<void> {
   // Logged unconditionally, unlike LOG_EVENT_SOURCES, because the bot is
   // deliberately silent in groups: without a line here there is no way at all
   // to tell "LINE never delivered the event" from "it arrived and the write
@@ -177,6 +180,12 @@ async function handleGroupEvent(event: webhook.Event, ref: GroupRef): Promise<vo
     return;
   }
   console.log(`[line/webhook] group recorded: ${ref.id}`);
+
+  try {
+    if (await handlePinMessage(event, ref, origin)) return;
+  } catch (err) {
+    console.error(`[line/webhook] pinora pin from ${ref.id} failed:`, err);
+  }
 
   // Said once, on being added — see GROUP_JOIN_NOTICE for why it earns its
   // place: without it people reasonably expect the bot to answer them here.
@@ -228,7 +237,7 @@ async function handleEvent(event: webhook.Event, origin: string): Promise<void> 
   // the only thing that makes forwarding to a group possible at all.
   const groupRef = groupRefOf(event.source);
   if (groupRef) {
-    await handleGroupEvent(event, groupRef);
+    await handleGroupEvent(event, groupRef, origin);
     return;
   }
 
