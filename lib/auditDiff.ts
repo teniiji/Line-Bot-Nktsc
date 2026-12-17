@@ -10,6 +10,8 @@ export const AUDIT_MODEL_LABELS: Record<string, string> = {
   CarriedDebtPayment: "การชำระหนี้ยกมา",
   CarriedDebtDismissal: "ตัดรายการที่ไม่ใช่ของหนี้ยกมา",
   StaffUser: "เจ้าหน้าที่",
+  PinBoard: "Pinora: บอร์ด",
+  PinItem: "Pinora: ลิงก์/โน้ต/Checklist",
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {

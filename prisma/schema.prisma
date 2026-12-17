@@ -1459,3 +1459,53 @@ model LoanContract {
 
   @@index([memberNumber])
 }
+
+// Pinora — the information department's own shelf of links, notes and
+// checklists (components/PinoraPanel.tsx, lib/pinora.ts): what used to be
+// sent to a LINE chat with oneself so it could be found again.
+model PinBoard {
+  id        String    @id @default(cuid())
+  name      String
+  // A colour key from lib/pinora.ts BOARD_COLORS.
+  color     String    @default("teal")
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  items     PinItem[]
+}
+
+model PinItem {
+  id            String          @id @default(cuid())
+  // A board removed leaves its items under ทั้งหมด.
+  boardId       String?
+  board         PinBoard?       @relation(fields: [boardId], references: [id], onDelete: SetNull)
+  // "link" | "note" | "checklist"
+  kind          String
+  title         String
+  url           String?
+  body          String?
+  tags          String[]        @default([])
+  pinned        Boolean         @default(false)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  steps         PinChecklistStep[]
+
+  @@index([boardId, createdAt])
+  @@index([pinned])
+}
+
+model PinChecklistStep {
+  id         String    @id @default(cuid())
+  itemId     String
+  item       PinItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  position   Int
+  title      String
+  hint       String?
+  done       Boolean   @default(false)
+  doneAt     DateTime?
+  doneByName String?
+
+  @@index([itemId, position])
+}
