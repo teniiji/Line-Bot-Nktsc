@@ -131,3 +131,12 @@ it("boardFields knows the colours", () => {
   expect(boardFields({ color: "red" })).toEqual({ error: "ไม่รู้จักสีนี้" });
   expect(boardFields({ name: "" })).toEqual({ error: "ต้องมีชื่อบอร์ด" });
 });
+
+describe("search with member data locked", () => {
+  it("finds a member-data item by its title only", () => {
+    const w = searchWhere("หัก", false) as { OR: { AND: unknown[] }[] };
+    expect(w.OR).toHaveLength(2);
+    expect(w.OR[0].AND[0]).toEqual({ memberData: false });
+    expect(w.OR[1].AND).toEqual([{ memberData: true }, { title: { contains: "หัก", mode: "insensitive" } }]);
+  });
+});

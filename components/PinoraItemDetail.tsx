@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { KIND_LABEL, type PinKind } from "@/lib/pinora";
+import { humanSize } from "@/lib/pinoraFiles";
 import type { PinBoardRow } from "@/components/PinoraPanel";
 
 interface Step {
@@ -25,6 +26,10 @@ interface Item {
   body: string | null;
   tags: string[];
   pinned: boolean;
+  memberData: boolean;
+  fileName: string | null;
+  fileSize: number | null;
+  fileType: string | null;
   boardId: string | null;
   createdByName: string | null;
   createdAt: string;
@@ -47,7 +52,7 @@ export default function PinoraItemDetail({
   onOpenItem: (id: string) => void;
 }) {
   const [item, setItem] = useState<Item | null>(null);
-  const [draft, setDraft] = useState({ title: "", url: "", body: "", tags: "", boardId: "", pinned: false });
+  const [draft, setDraft] = useState({ title: "", url: "", body: "", tags: "", boardId: "", pinned: false, memberData: false });
   const [dirty, setDirty] = useState(false);
   const [newStep, setNewStep] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +67,7 @@ export default function PinoraItemDetail({
       tags: it.tags.map((t) => `#${t}`).join(" "),
       boardId: it.boardId ?? "",
       pinned: it.pinned,
+      memberData: it.memberData,
     });
     setDirty(false);
   }, []);
@@ -69,9 +75,13 @@ export default function PinoraItemDetail({
   useEffect(() => {
     setItem(null);
     fetch(`/api/pinora/items/${id}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error ?? "ไม่พบรายการนี้");
+        return body;
+      })
       .then(take)
-      .catch(() => setError("ไม่พบรายการนี้"));
+      .catch((e: Error) => setError(e.message || "ไม่พบรายการนี้"));
   }, [id, take]);
 
   useEffect(() => {
@@ -115,8 +125,14 @@ export default function PinoraItemDetail({
       tags: draft.tags.split(/[\s,]+/).filter(Boolean),
       boardId: draft.boardId || null,
       pinned: draft.pinned,
+      memberData: draft.memberData,
     });
-    if (data) {
+    if (data?.locked) {
+      // Marked as holding member data by someone not allowed to open it:
+      // it is out of their reach now.
+      onChanged();
+      onClose();
+    } else if (data) {
       take(data);
       onChanged();
     }
@@ -195,6 +211,24 @@ export default function PinoraItemDetail({
                   </span>
                 </label>
               )}
+              {item.kind === "file" && item.fileName && (
+                <div className="flex flex-col gap-2 text-sm">
+                  {item.fileType?.startsWith("image/") && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/api/pinora/items/${item.id}/file`} alt={item.title} className="max-h-80 w-auto self-start rounded-lg border border-slate-200" />
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium break-all">{item.fileName}</span>
+                    <span className="text-slate-500">{humanSize(item.fileSize)}</span>
+                    <a href={`/api/pinora/items/${item.id}/file`} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 rounded-lg bg-teal-800 text-white">
+                      เปิด
+                    </a>
+                    <a href={`/api/pinora/items/${item.id}/file?download=1`} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white">
+                      ดาวน์โหลด
+                    </a>
+                  </div>
+                </div>
+              )}
               <label className="flex flex-col gap-1 text-sm text-slate-700">
                 {item.kind === "note" ? "โน้ต" : "รายละเอียด / โน้ต"}
                 <textarea value={draft.body} onChange={(e) => set({ body: e.target.value })} rows={item.kind === "note" ? 10 : 4} className={`${field} resize-y`} />
@@ -219,6 +253,12 @@ export default function PinoraItemDetail({
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={draft.pinned} onChange={(e) => set({ pinned: e.target.checked })} className="w-4 h-4 accent-teal-800" />
                 ปักหมุดไว้หน้าแรก
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={draft.memberData} onChange={(e) => set({ memberData: e.target.checked })} className="w-4 h-4 mt-0.5 accent-red-700" />
+                <span>
+                  มีข้อมูลสมาชิก — เปิดได้เฉพาะผู้ดูแลระบบและเจ้าหน้าที่ที่ได้รับสิทธิ์ และบันทึกทุกครั้งที่เปิดลิงก์หรือไฟล์
+                </span>
               </label>
               <div className="flex gap-2">
                 <button type="submit" disabled={!dirty || busy} className="px-5 min-h-[44px] rounded-lg bg-teal-800 text-white font-semibold disabled:opacity-50">

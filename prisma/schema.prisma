@@ -1379,6 +1379,8 @@ model StaffUser {
   pictureUrl  String?
   // "staff" | "admin" — admins approve and disable staff.
   role        String    @default("staff")
+  // May open Pinora items marked มีข้อมูลสมาชิก (admins always may).
+  pinoraMemberData Boolean @default(false)
   // "pending" | "active" | "disabled"
   status      String    @default("pending")
   approvedBy  String?
@@ -1482,13 +1484,22 @@ model PinItem {
   // A board removed leaves its items under ทั้งหมด.
   boardId       String?
   board         PinBoard?       @relation(fields: [boardId], references: [id], onDelete: SetNull)
-  // "link" | "note" | "checklist"
+  // "link" | "note" | "checklist" | "file"
   kind          String
   title         String
   url           String?
   body          String?
   tags          String[]        @default([])
   pinned        Boolean         @default(false)
+  // มีข้อมูลสมาชิก: opened only by staff allowed to (StaffUser.pinoraMemberData
+  // or an admin), and every opening of its link or file is logged.
+  memberData    Boolean         @default(false)
+  // A file kept in Blob storage (private), served only through
+  // /api/pinora/items/[id]/file. Never a spreadsheet (lib/pinoraFiles.ts).
+  fileKey       String?
+  fileName      String?
+  fileSize      Int?
+  fileType      String?
   createdById   String?
   createdByName String?
   createdAt     DateTime        @default(now())
@@ -1511,4 +1522,21 @@ model PinChecklistStep {
   doneByName String?
 
   @@index([itemId, position])
+}
+
+// A file or picture posted in the Pinora LINE group, kept by name only until
+// someone sends "pin" for it (lib/pinoraLineStore.ts). Gone once pinned, and
+// after a day either way.
+model PinLineFile {
+  id        String   @id @default(cuid())
+  groupId   String
+  userId    String?
+  messageId String   @unique
+  // "file" | "image"
+  kind      String
+  fileName  String?
+  fileSize  Int?
+  createdAt DateTime @default(now())
+
+  @@index([groupId, userId, createdAt])
 }

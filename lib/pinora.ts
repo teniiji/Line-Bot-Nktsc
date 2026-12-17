@@ -9,9 +9,9 @@
 
 import type { Prisma } from "@prisma/client";
 
-export type PinKind = "link" | "note" | "checklist";
-export const PIN_KINDS: PinKind[] = ["link", "note", "checklist"];
-export const KIND_LABEL: Record<PinKind, string> = { link: "ลิงก์", note: "โน้ต", checklist: "Checklist" };
+export type PinKind = "link" | "note" | "checklist" | "file";
+export const PIN_KINDS: PinKind[] = ["link", "note", "checklist", "file"];
+export const KIND_LABEL: Record<PinKind, string> = { link: "ลิงก์", note: "โน้ต", checklist: "Checklist", file: "ไฟล์" };
 
 // Each board's colour: a dot in the list and a line along the top of a
 // pinned card. Distinct in lightness as well as hue, on the dark sidebar.
@@ -102,6 +102,16 @@ export function cleanTags(tags: unknown): string[] {
   return out;
 }
 
+// The #words taken out of a text, and the text without them.
+export function splitTags(text: string): { text: string; tags: string[] } {
+  const tags: string[] = [];
+  const rest = text.replace(TAG_RE, (_m, lead: string, tag: string) => {
+    tags.push(tag);
+    return lead;
+  });
+  return { text: rest, tags: cleanTags(tags) };
+}
+
 // What was typed or pasted into เก็บด่วน: a link (with words around it as its
 // title) or a note (its first line the title, the rest the body). #words
 // anywhere become tags — the same syntax the LINE pin command will take.
@@ -155,8 +165,18 @@ export function titleForMonth(name: string, date: Date): string {
 // Every item whose title, link, note, tags or checklist steps hold the words
 // (each word somewhere, any order). The shelf is hundreds of rows, not
 // millions: ILIKE over them is instant and needs no extension.
-export function searchWhere(q: string): Prisma.PinItemWhereInput {
+// Someone who may not open items marked มีข้อมูลสมาชิก finds those by their
+// title alone: what is inside them must not show through a search.
+export function searchWhere(q: string, canOpenMemberData = true): Prisma.PinItemWhereInput {
   const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!canOpenMemberData) {
+    return {
+      OR: [
+        { AND: [{ memberData: false }, searchWhere(q)] },
+        { AND: [{ memberData: true }, ...words.map((w) => ({ title: { contains: w, mode: "insensitive" as const } }))] },
+      ],
+    };
+  }
   return {
     AND: words.map((w) => {
       const tag = w.replace(/^#/, "");
@@ -201,6 +221,7 @@ export interface ItemFields {
   body?: string | null;
   tags?: string[];
   pinned?: boolean;
+  memberData?: boolean;
   boardId?: string | null;
 }
 
@@ -230,6 +251,7 @@ export function itemFields(input: unknown, kind: PinKind | null): { fields: Item
   }
   if (b.tags !== undefined) fields.tags = cleanTags(b.tags);
   if (b.pinned !== undefined) fields.pinned = b.pinned === true;
+  if (b.memberData !== undefined) fields.memberData = b.memberData === true;
   if (b.boardId !== undefined) fields.boardId = typeof b.boardId === "string" && b.boardId ? b.boardId : null;
   return { fields };
 }

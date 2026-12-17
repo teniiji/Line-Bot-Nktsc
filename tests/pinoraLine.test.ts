@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePinCommand, pickBoard, pinFromLine, pinSavedReply } from "../lib/pinoraLine";
+import { fileMeta, fileSavedReply, parsePinCommand, pickBoard, pinFromLine, pinIsForFile, pinSavedReply } from "../lib/pinoraLine";
 
 const boards = [
   { id: "b1", name: "ระบบงานและลิงก์" },
@@ -62,4 +62,27 @@ it("pinSavedReply says what was kept and where", () => {
   expect(pinSavedReply(p, "https://app/?tab=pinora&pin=1")).toBe(
     "เก็บเข้า Pinora แล้ว\nโน้ต: โหมด Stealth เสี่ยง\nบอร์ด: ไอเดีย / ของที่อยากลอง\nแท็ก: #steel\nเปิดดู/แก้ไข: https://app/?tab=pinora&pin=1"
   );
+});
+
+
+describe("pinning a file from LINE", () => {
+  it("reads the title, board and tags said with the pin", () => {
+    expect(fileMeta(" คู่มือ LINE OA ฉบับใหม่ #lineoa #คู่มือใหม่", boards)).toEqual({
+      title: "คู่มือ LINE OA ฉบับใหม่",
+      tags: ["คู่มือใหม่"],
+      boardId: "b3",
+      boardName: "LINE OA และบอต",
+    });
+    expect(fileMeta("", boards)).toEqual({ title: null, tags: [], boardId: null, boardName: null });
+    expect(fileMeta("#sop", boards)).toEqual({ title: null, tags: [], boardId: "b4", boardName: "คู่มือ / SOP" });
+  });
+  it("leaves a pin with its own link to be a link", () => {
+    expect(pinIsForFile("#sop")).toBe(true);
+    expect(pinIsForFile("ดูที่ https://x.example")).toBe(false);
+  });
+  it("says what file was kept", () => {
+    expect(fileSavedReply({ title: "คู่มือ", size: 2048, boardName: null, tags: ["a"] }, "L")).toBe(
+      "เก็บไฟล์เข้า Pinora แล้ว\nไฟล์: คู่มือ (2 KB)\nบอร์ด: ไม่ได้ใส่บอร์ด\nแท็ก: #a\nเปิดดู/แก้ไข: L"
+    );
+  });
 });

@@ -141,3 +141,12 @@ describe("signing in from a phone", () => {
     expect(liffUrl({})).toBeNull();
   });
 });
+
+describe("parseStaffChange: Pinora member data", () => {
+  it("takes a true or false right to open member data, alone or with another change", () => {
+    expect(parseStaffChange({ pinoraMemberData: true })).toEqual({ pinoraMemberData: true });
+    expect(parseStaffChange({ pinoraMemberData: false })).toEqual({ pinoraMemberData: false });
+    expect(parseStaffChange({ status: "active", pinoraMemberData: true })).toEqual({ status: "active", pinoraMemberData: true });
+    expect(parseStaffChange({ pinoraMemberData: "yes" })).toBeNull();
+  });
+});

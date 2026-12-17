@@ -13,6 +13,7 @@ const KIND_CHIP: Record<string, string> = {
   link: "bg-slate-100 text-slate-700",
   note: "bg-violet-100 text-violet-900",
   checklist: "bg-amber-100 text-amber-900",
+  file: "bg-emerald-100 text-emerald-900",
 };
 
 // The search words marked in a line of text.
@@ -96,9 +97,12 @@ export default function PinoraSearch({
   const order = groups.flatMap((g) => g.items);
 
   const open = (it: PinListItem | undefined, newTab = false) => {
-    if (!it) return;
-    if (it.kind === "link" && it.url) {
-      window.open(it.url, "_blank", "noopener,noreferrer");
+    if (!it || it.locked) return;
+    // Member data and files go through the server, which checks and logs.
+    const href =
+      it.kind === "file" ? `/api/pinora/items/${it.id}/file` : it.kind === "link" && it.url ? (it.memberData ? `/api/pinora/items/${it.id}/open` : it.url) : null;
+    if (href) {
+      window.open(href, "_blank", "noopener,noreferrer");
       if (!newTab) onClose();
     } else {
       onOpenItem(it.id);
@@ -195,7 +199,11 @@ export default function PinoraSearch({
                           <Marked text={it.title} q={q} />
                         </span>
                         <span className="block text-sm text-slate-600 truncate">
-                          <Marked text={it.context ?? (it.kind === "link" ? it.url ?? "" : it.tags.map((t) => `#${t}`).join(" "))} q={q} />
+                          {it.locked ? (
+                            "มีข้อมูลสมาชิก — เปิดได้เฉพาะผู้มีสิทธิ์"
+                          ) : (
+                            <Marked text={it.context ?? (it.kind === "link" ? it.url ?? "" : it.kind === "file" ? it.fileName ?? "" : it.tags.map((t) => `#${t}`).join(" "))} q={q} />
+                          )}
                         </span>
                       </span>
                       {i === active && <span className="font-mono text-xs border border-slate-300 rounded px-1.5 py-0.5 text-slate-600 shrink-0">Enter</span>}

@@ -9,6 +9,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import PinoraSearch from "@/components/PinoraSearch";
 import PinoraItemDetail from "@/components/PinoraItemDetail";
 import { BOARD_COLORS, CHECKLIST_TEMPLATES, KIND_LABEL, colorOf } from "@/lib/pinora";
+import { MAX_WEB_FILE, checkFileName, humanSize } from "@/lib/pinoraFiles";
 import type { PinListItem } from "@/lib/pinoraStore";
 
 export interface PinBoardRow {
@@ -23,6 +24,7 @@ const KIND_CHIP: Record<string, string> = {
   link: "bg-slate-100 text-slate-700",
   note: "bg-violet-100 text-violet-900",
   checklist: "bg-amber-100 text-amber-900",
+  file: "bg-emerald-100 text-emerald-900",
 };
 
 const dateTh = (iso: string) =>
@@ -168,11 +170,56 @@ export default function PinoraPanel() {
     e.preventDefault();
     if (!capture.trim()) return;
     setSaving(true);
-    const ok = await send("/api/pinora/items", "POST", { capture, boardId: captureBoard || null });
+    const ok = await send("/api/pinora/items", "POST", { capture, boardId: captureBoard || null, memberData: captureMember });
     setSaving(false);
     if (ok) {
       setCapture("");
+      setCaptureMember(false);
       reload();
+    }
+  };
+
+  // A file dropped or chosen waits here for its title and the "no member
+  // data" confirmation before it is sent.
+  const [captureMember, setCaptureMember] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [fileTitle, setFileTitle] = useState("");
+  const [fileConfirmed, setFileConfirmed] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const fileProblem = (() => {
+    if (!pendingFile) return null;
+    const byName = checkFileName(pendingFile.name);
+    if (!byName.ok) return byName.error;
+    if (pendingFile.size > MAX_WEB_FILE) return `ไฟล์ใหญ่เกิน ${humanSize(MAX_WEB_FILE)} — เก็บเป็นลิงก์แทน`;
+    return null;
+  })();
+  const pickFile = (f: File | null | undefined) => {
+    if (!f) return;
+    setPendingFile(f);
+    setFileTitle("");
+    setFileConfirmed(false);
+    setError(null);
+  };
+  const upload = async () => {
+    if (!pendingFile || fileProblem || !fileConfirmed) return;
+    setUploading(true);
+    setError(null);
+    const form = new FormData();
+    form.append("file", pendingFile);
+    form.append("title", fileTitle);
+    form.append("boardId", captureBoard);
+    form.append("noMemberData", "1");
+    try {
+      const res = await fetch("/api/pinora/files", { method: "POST", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(data.error ?? "อัปโหลดไม่สำเร็จ");
+      setPendingFile(null);
+      reload();
+    } catch {
+      setError("อัปโหลดไม่สำเร็จ ลองใหม่อีกครั้ง");
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -211,9 +258,15 @@ export default function PinoraPanel() {
     }
   };
 
+  // Where a card's title goes: a link or file through the server when it is
+  // marked มีข้อมูลสมาชิก (checked and logged), straight to the link otherwise.
+  const hrefOf = (it: PinListItem) =>
+    it.kind === "file" ? `/api/pinora/items/${it.id}/file` : it.memberData ? `/api/pinora/items/${it.id}/open` : it.url ?? "#";
+
   const card = (it: PinListItem, accent: boolean) => {
     const b = it.boardId ? boardName.get(it.boardId) : null;
     const pct = it.stepCount ? Math.round((it.doneCount / it.stepCount) * 100) : 0;
+    const opensOut = !it.locked && (it.kind === "file" || (it.kind === "link" && !!it.url));
     return (
       <div
         key={it.id}
@@ -222,6 +275,7 @@ export default function PinoraPanel() {
       >
         <div className="flex gap-1.5 flex-wrap">
           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${KIND_CHIP[it.kind]}`}>{KIND_LABEL[it.kind]}</span>
+          {it.memberData && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-800">มีข้อมูลสมาชิก</span>}
           {b && !boardId && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{b.name}</span>}
           {it.tags.map((t) => (
             <span key={t} className="text-xs px-2 py-0.5 rounded-full bg-slate-50 text-slate-600 border border-slate-200">
@@ -229,8 +283,16 @@ export default function PinoraPanel() {
             </span>
           ))}
         </div>
-        {it.kind === "link" && it.url ? (
-          <a href={it.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-900 hover:text-teal-800 break-words">
+        {it.locked ? (
+          <div className="font-semibold text-slate-700 break-words flex gap-1.5 items-start">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="mt-1 shrink-0" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            {it.title}
+          </div>
+        ) : opensOut ? (
+          <a href={hrefOf(it)} target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-900 hover:text-teal-800 break-words">
             {it.title}
           </a>
         ) : (
@@ -238,7 +300,19 @@ export default function PinoraPanel() {
             {it.title}
           </button>
         )}
-        {it.kind === "link" && <div className="text-sm text-slate-600 truncate">{hostOf(it.url)}</div>}
+        {it.locked && <div className="text-sm text-slate-500">เปิดได้เฉพาะผู้มีสิทธิ์ดูข้อมูลสมาชิก</div>}
+        {!it.locked && it.kind === "link" && <div className="text-sm text-slate-600 truncate">{hostOf(it.url)}</div>}
+        {!it.locked && it.kind === "file" && (
+          <>
+            {it.fileType?.startsWith("image/") && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/pinora/items/${it.id}/file`} alt="" loading="lazy" className="w-full max-h-40 object-cover rounded-lg border border-slate-100" />
+            )}
+            <div className="text-sm text-slate-600 truncate">
+              {it.fileName} · {humanSize(it.fileSize)}
+            </div>
+          </>
+        )}
         {it.kind === "note" && it.body && <div className="text-sm text-slate-600 line-clamp-3 whitespace-pre-line">{it.body}</div>}
         {it.kind === "checklist" && (
           <>
@@ -255,15 +329,19 @@ export default function PinoraPanel() {
             {it.createdByName ? `${it.createdByName} · ` : ""}
             {dateTh(it.createdAt)}
           </span>
-          <button type="button" onClick={() => togglePin(it)} className="px-2 py-1 rounded hover:bg-slate-100 text-slate-600" aria-pressed={it.pinned}>
-            {it.pinned ? "เลิกปักหมุด" : "ปักหมุด"}
-          </button>
-          <button type="button" onClick={() => setOpenItem(it.id)} className="px-2 py-1 rounded hover:bg-slate-100 text-slate-600">
-            {it.kind === "checklist" ? "เปิด" : "แก้ไข"}
-          </button>
-          <button type="button" onClick={() => setConfirmItemDelete(it)} className="px-2 py-1 rounded hover:bg-red-50 text-red-700">
-            ลบ
-          </button>
+          {!it.locked && (
+            <>
+              <button type="button" onClick={() => togglePin(it)} className="px-2 py-1 rounded hover:bg-slate-100 text-slate-600" aria-pressed={it.pinned}>
+                {it.pinned ? "เลิกปักหมุด" : "ปักหมุด"}
+              </button>
+              <button type="button" onClick={() => setOpenItem(it.id)} className="px-2 py-1 rounded hover:bg-slate-100 text-slate-600">
+                {it.kind === "checklist" ? "เปิด" : "แก้ไข"}
+              </button>
+              <button type="button" onClick={() => setConfirmItemDelete(it)} className="px-2 py-1 rounded hover:bg-red-50 text-red-700">
+                ลบ
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -404,7 +482,23 @@ export default function PinoraPanel() {
           </form>
         )}
 
-        <form onSubmit={save} className="bg-white border-[1.5px] border-dashed border-slate-400 rounded-2xl p-4 flex flex-wrap gap-3 items-center">
+        <form
+          onSubmit={save}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) {
+              e.preventDefault();
+              setDragOver(true);
+            }
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            if (!e.dataTransfer.files.length) return;
+            e.preventDefault();
+            setDragOver(false);
+            pickFile(e.dataTransfer.files[0]);
+          }}
+          className={`bg-white border-[1.5px] border-dashed rounded-2xl p-4 flex flex-wrap gap-3 items-center ${dragOver ? "border-teal-700 bg-teal-50" : "border-slate-400"}`}
+        >
           <label htmlFor="pinora-capture" className="font-semibold text-[15px]">
             เก็บด่วน
           </label>
@@ -412,7 +506,7 @@ export default function PinoraPanel() {
             id="pinora-capture"
             value={capture}
             onChange={(e) => setCapture(e.target.value)}
-            placeholder="วางลิงก์ หรือพิมพ์โน้ตสั้นๆ ใส่ #แท็ก ได้"
+            placeholder="วางลิงก์ พิมพ์โน้ตสั้นๆ หรือลากไฟล์มาวาง ใส่ #แท็ก ได้"
             className="flex-[1_1_300px] min-w-0 text-[15px] border border-slate-300 rounded-lg px-3 py-2.5"
           />
           <label htmlFor="pinora-capture-board" className="sr-only">
@@ -434,6 +528,57 @@ export default function PinoraPanel() {
           <button type="submit" disabled={saving || !capture.trim()} className="font-semibold text-[15px] bg-teal-800 text-white rounded-lg px-5 min-h-[44px] disabled:opacity-50">
             {saving ? "กำลังบันทึก…" : "บันทึก"}
           </button>
+          <label className="font-semibold text-[15px] border border-slate-300 rounded-lg px-4 min-h-[44px] flex items-center cursor-pointer hover:bg-slate-50 focus-within:ring-2 focus-within:ring-teal-700">
+            แนบไฟล์
+            <input
+              type="file"
+              className="sr-only"
+              accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.docx,.pptx,.txt,.md"
+              onChange={(e) => {
+                pickFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <label className="basis-full flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={captureMember} onChange={(e) => setCaptureMember(e.target.checked)} className="w-4 h-4 accent-red-700" />
+            มีข้อมูลสมาชิก (เช่น ลิงก์ไฟล์รายการหักในไดรฟ์ภายใน) — เปิดได้เฉพาะผู้มีสิทธิ์ และบันทึกทุกครั้งที่เปิด
+          </label>
+          {pendingFile && (
+            <div className="basis-full rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col gap-2" role="group" aria-label="ไฟล์ที่จะเก็บ">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-semibold break-all">{pendingFile.name}</span>
+                <span className="text-slate-500">{humanSize(pendingFile.size)}</span>
+                <button type="button" onClick={() => setPendingFile(null)} className="ml-auto text-slate-600 underline">
+                  ยกเลิก
+                </button>
+              </div>
+              {fileProblem ? (
+                <p role="alert" className="m-0 text-sm text-red-700">
+                  {fileProblem}
+                </p>
+              ) : (
+                <>
+                  <label className="flex flex-col gap-1 text-sm text-slate-700">
+                    ชื่อบนการ์ด (เว้นว่าง = ใช้ชื่อไฟล์)
+                    <input value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-[15px] bg-white" />
+                  </label>
+                  <label className="flex items-start gap-2 text-sm text-slate-800">
+                    <input type="checkbox" checked={fileConfirmed} onChange={(e) => setFileConfirmed(e.target.checked)} className="w-4 h-4 mt-0.5 accent-teal-800" />
+                    ยืนยันว่าไฟล์นี้ไม่มีข้อมูลสมาชิก (ชื่อ เลขสมาชิก เลขบัตร ยอดเงินรายคน) — ไฟล์ที่มีให้เก็บเป็นลิงก์ไดรฟ์ภายในแทน
+                  </label>
+                  <button
+                    type="button"
+                    onClick={upload}
+                    disabled={!fileConfirmed || uploading}
+                    className="self-start font-semibold text-[15px] bg-teal-800 text-white rounded-lg px-5 min-h-[44px] disabled:opacity-50"
+                  >
+                    {uploading ? "กำลังอัปโหลด…" : "เก็บไฟล์"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <div className="basis-full flex flex-wrap gap-x-4 gap-y-1 items-center text-sm text-slate-600">
             <span>มีลิงก์ = เก็บเป็นลิงก์ (คำที่เหลือเป็นชื่อ) · ไม่มีลิงก์ = เก็บเป็นโน้ต</span>
             <span className="flex flex-wrap gap-x-2 gap-y-1 items-center">

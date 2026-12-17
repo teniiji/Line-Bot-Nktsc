@@ -6,6 +6,8 @@ export type StaffRole = "staff" | "admin";
 export interface StaffChange {
   status?: StaffStatus;
   role?: StaffRole;
+  // May open Pinora items marked มีข้อมูลสมาชิก.
+  pinoraMemberData?: boolean;
 }
 
 export function parseStaffChange(body: unknown): StaffChange | null {
@@ -19,7 +21,11 @@ export function parseStaffChange(body: unknown): StaffChange | null {
     if (b.role !== "staff" && b.role !== "admin") return null;
     change.role = b.role;
   }
-  return change.status || change.role ? change : null;
+  if (b.pinoraMemberData !== undefined) {
+    if (typeof b.pinoraMemberData !== "boolean") return null;
+    change.pinoraMemberData = b.pinoraMemberData;
+  }
+  return change.status || change.role || change.pinoraMemberData !== undefined ? change : null;
 }
 
 // Refuses the change that would leave nobody able to approve staff: the

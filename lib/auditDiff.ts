@@ -23,6 +23,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   upsert: "บันทึก",
   delete: "ลบ",
   deleteMany: "ลบหลายรายการ",
+  openLink: "เปิดลิงก์",
+  openFile: "เปิดไฟล์",
 };
 
 // Bookkeeping columns that change on every write and say nothing.

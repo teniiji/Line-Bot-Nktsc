@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { currentActor } from "@/lib/actor";
 import { CHECKLIST_TEMPLATES, PIN_KINDS, itemFields, parseCapture, titleForMonth, type PinKind } from "@/lib/pinora";
 import { listItems } from "@/lib/pinoraStore";
+import { currentViewer } from "@/lib/pinoraAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const p = request.nextUrl.searchParams;
   const kind = p.get("kind");
+  const { canOpen } = await currentViewer();
   const items = await listItems({
+    canOpen,
     boardId: p.get("board"),
     q: p.get("q") ?? undefined,
     kind: PIN_KINDS.includes(kind as PinKind) ? (kind as PinKind) : null,
@@ -37,7 +40,7 @@ export async function POST(request: NextRequest) {
   if (typeof b.capture === "string") {
     const c = parseCapture(b.capture);
     if (!c) return NextResponse.json({ error: "พิมพ์ลิงก์หรือข้อความก่อน" }, { status: 400 });
-    const item = await prisma.pinItem.create({ data: { ...c, boardId, ...by } });
+    const item = await prisma.pinItem.create({ data: { ...c, boardId, memberData: b.memberData === true, ...by } });
     return NextResponse.json(item, { status: 201 });
   }
 
@@ -59,6 +62,8 @@ export async function POST(request: NextRequest) {
 
   const kind = b.kind as PinKind;
   if (!PIN_KINDS.includes(kind)) return NextResponse.json({ error: "ไม่รู้จักประเภทรายการ" }, { status: 400 });
+  // A file comes in through POST /api/pinora/files, which checks it.
+  if (kind === "file") return NextResponse.json({ error: "ไฟล์ต้องอัปโหลดผ่านช่องแนบไฟล์" }, { status: 400 });
   const f = itemFields({ ...b, title: b.title ?? "" }, kind);
   if ("error" in f) return NextResponse.json({ error: f.error }, { status: 400 });
   if (kind === "link" && !f.fields.url) return NextResponse.json({ error: "ลิงก์ต้องมี URL" }, { status: 400 });
@@ -71,6 +76,7 @@ export async function POST(request: NextRequest) {
       body: f.fields.body ?? null,
       tags: f.fields.tags ?? [],
       pinned: f.fields.pinned ?? false,
+      memberData: f.fields.memberData ?? false,
       boardId,
       ...by,
       ...(kind === "checklist" && steps.length
