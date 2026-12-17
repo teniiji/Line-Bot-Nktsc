@@ -3,10 +3,11 @@ import { currentActor } from "./actor";
 
 // The tables staff change by hand from the dashboard, where "who changed
 // this, and when?" matters: the bank-account register, the deduction rounds
-// and their unit files, the carried debts and their payments, and the staff
-// list itself. Every write to them made while handling a signed-in request
-// leaves a row in AuditLog, with the row before and after. Writes with no one
-// behind them (the LINE webhook, scripts) are not logged.
+// and their unit files, the carried debts and their payments, the staff list
+// itself, and Pinora's boards and items. Every write to them made while
+// handling a signed-in request leaves a row in AuditLog, with the row before
+// and after. Writes with no one behind them (the LINE webhook, scripts) are
+// not logged.
 export const AUDITED_MODELS = new Set<string>([
   "MemberBankAccount",
   "DeductionRound",
@@ -16,6 +17,9 @@ export const AUDITED_MODELS = new Set<string>([
   "CarriedDebtPayment",
   "CarriedDebtDismissal",
   "StaffUser",
+  // Pinora (lib/pinora.ts): who added, edited, moved or removed a link or note.
+  "PinBoard",
+  "PinItem",
 ]);
 
 const WRITES = new Set([

@@ -43,6 +43,7 @@ import UserMenu from "@/components/UserMenu";
 import LoanSchedulePanel from "@/components/LoanSchedulePanel";
 import CoveragePanel from "@/components/CoveragePanel";
 import EnrollmentPanel from "@/components/EnrollmentPanel";
+import PinoraPanel from "@/components/PinoraPanel";
 
 const PAGE_SIZE = 10;
 const EXPORT_PAGE_SIZE = 100;
@@ -55,12 +56,13 @@ const EMPTY_SUMMARY: ExpenseSummary = {
   monthlyTrend: [],
 };
 
-// The tabs in four groups, so the row fits on one screen as tabs are added.
+// The tabs in five groups, so the row fits on one screen as tabs are added.
 const TAB_GROUPS = [
   { id: "money", label: "การเงิน" },
   { id: "deductions", label: "รายการหักและผ่อนชำระ" },
   { id: "insurance", label: "ประกัน" },
   { id: "bot", label: "บอทและตั้งค่า" },
+  { id: "info", label: "สารสนเทศ" },
 ];
 
 // How often the numbers on the tabs are counted again while the page is open.
@@ -422,6 +424,12 @@ export default function Dashboard() {
             label: "สมัครประกัน/ฌาปนกิจ",
             group: "insurance",
             content: <EnrollmentPanel />,
+          },
+          {
+            id: "pinora",
+            label: "Pinora",
+            group: "info",
+            content: <PinoraPanel />,
           },
           {
             id: "settings",
