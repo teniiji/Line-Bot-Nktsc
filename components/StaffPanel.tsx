@@ -12,6 +12,7 @@ interface Staff {
   pictureUrl: string | null;
   role: "staff" | "admin";
   status: "pending" | "active" | "disabled";
+  pinoraMemberData: boolean;
   approvedBy: string | null;
   approvedAt: string | null;
   lastLoginAt: string | null;
@@ -47,7 +48,7 @@ export default function StaffPanel() {
       .catch(() => {});
   }, [load]);
 
-  const change = async (s: Staff, body: Partial<Pick<Staff, "status" | "role">>) => {
+  const change = async (s: Staff, body: Partial<Pick<Staff, "status" | "role" | "pinoraMemberData">>) => {
     setBusy(s.id);
     setError(null);
     try {
@@ -119,7 +120,22 @@ export default function StaffPanel() {
                   <td className="px-4 py-2">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS[s.status].cls}`}>{STATUS[s.status].label}</span>
                   </td>
-                  <td className="px-4 py-2">{s.role === "admin" ? "ผู้ดูแลระบบ" : "เจ้าหน้าที่"}</td>
+                  <td className="px-4 py-2">
+                    {s.role === "admin" ? "ผู้ดูแลระบบ" : "เจ้าหน้าที่"}
+                    {s.role === "admin" ? (
+                      <span className="block text-xs text-slate-500">เปิดข้อมูลสมาชิกใน Pinora ได้</span>
+                    ) : (
+                      <label className="flex items-center gap-1.5 text-xs text-slate-600 mt-1">
+                        <input
+                          type="checkbox"
+                          checked={s.pinoraMemberData}
+                          disabled={busy === s.id}
+                          onChange={(e) => change(s, { pinoraMemberData: e.target.checked })}
+                        />
+                        เปิดข้อมูลสมาชิกใน Pinora
+                      </label>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-slate-500 whitespace-nowrap">{when(s.lastLoginAt)}</td>
                   <td className="px-4 py-2 text-slate-500">
                     {s.approvedBy ? `${s.approvedBy} · ${when(s.approvedAt)}` : "—"}
