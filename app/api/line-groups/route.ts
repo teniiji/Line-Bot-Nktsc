@@ -45,6 +45,7 @@ export async function GET() {
   ]);
 
   const usedBy = new Map<string, string[]>();
+  for (const g of groups) if (g.pinora) usedBy.set(g.groupId, ["Pinora: รับคำสั่ง pin"]);
   for (const unit of units) {
     if (!unit.lineUserId) continue;
     usedBy.set(unit.lineUserId, [...(usedBy.get(unit.lineUserId) ?? []), `หน่วยงาน: ${unit.name}`]);
