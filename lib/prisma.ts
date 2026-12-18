@@ -13,6 +13,7 @@ export const AUDITED_MODELS = new Set<string>([
   "DeductionRound",
   "DeductionUnitFile",
   "DeductionFileAlias",
+  "DeductionLetter",
   "CarriedDebt",
   "CarriedDebtPayment",
   "CarriedDebtDismissal",
