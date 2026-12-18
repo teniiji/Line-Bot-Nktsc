@@ -26,6 +26,7 @@ export async function GET(
   const units = await prisma.organizationUnit.findMany({
     where: { name: { in: files.map((f) => f.unitName) } },
     select: {
+      id: true,
       name: true,
       groupName: true,
       contactName: true,
@@ -41,6 +42,7 @@ export async function GET(
     return {
       id: f.id,
       unitName: f.unitName,
+      unitId: unit?.id ?? null,
       groupName: unit?.groupName ?? null,
       contactName: unit?.contactName ?? null,
       email: unit?.email ?? null,

@@ -14,6 +14,7 @@ import type { DeductionUnitRow } from "../lib/types";
 const unit = (over: Partial<DeductionUnitRow> = {}): DeductionUnitRow => ({
   id: "u1",
   unitName: "โรงเรียนอนุบาลเซกา",
+  unitId: "ou1",
   groupName: "อ.เซกา",
   contactName: "นางสมหญิง ใจดี",
   email: "seka@example.ac.th",
