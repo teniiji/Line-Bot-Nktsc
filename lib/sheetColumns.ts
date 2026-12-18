@@ -56,8 +56,9 @@ export type SheetMapping = Partial<Record<SheetField, number>>;
 // squeezed form (spaces and punctuation removed) because "ชื่อ  สกุล",
 // "ชื่อ-สกุล" and "ชื่อสกุล" are all the same heading.
 const HEADER_WORDS: { field: SheetField; words: string[]; weak?: boolean }[] = [
-  { field: "memberNumber", words: ["เลขที่", "เลขสมาชิก", "รหัสสมาชิก", "เลขทะเบียน"] },
-  { field: "name", words: ["ชื่อสกุล", "ชื่อนามสกุล", "ชื่อ"] },
+  // "ทะเบียน" alone heads the member number in ศึกษาธิการ จ.บึงกาฬ's file.
+  { field: "memberNumber", words: ["เลขที่", "เลขสมาชิก", "รหัสสมาชิก", "เลขทะเบียน", "ทะเบียน", "ทะเบียนสมาชิก"] },
+  { field: "name", words: ["ชื่อสกุล", "ชื่อนามสกุล", "ชื่อชื่อสกุล", "ชื่อ"] },
   { field: "uncollected", words: ["หักไม่ได้", "ยอดหักไม่ได้", "เก็บไม่ได้", "คงค้าง"] },
   { field: "collected", words: ["หักได้", "ยอดหักได้", "เก็บได้"] },
   // "สหกรณ์" is a heading in the เขต files, where the amount is split into

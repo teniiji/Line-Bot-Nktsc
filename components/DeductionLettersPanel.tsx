@@ -39,7 +39,7 @@ interface Draft {
 const PREFS_KEY = "deduction-letters-prefs";
 const OPEN_KEY = "deduction-letters-open";
 const EMPTY_ROW: LetterRowSpec = { label: "", units: [], lines: [] };
-const lineName = (l: Pick<LineRef, "unit" | "label" | "col">) => `${l.unit} › สรุป: ${l.label}${l.col > 0 ? ` (ช่อง ${l.col + 1})` : ""}`;
+const lineName = (l: Pick<LineRef, "unit" | "label" | "col">) => `${l.unit} › ${l.label}${l.col > 0 ? ` (ช่อง ${l.col + 1})` : ""}`;
 const lineId = (l: Pick<LineRef, "unit" | "key" | "col">) => `${l.unit}|${l.key}|${l.col}`;
 const input = "border border-slate-300 rounded px-2 py-1 text-sm";
 
@@ -474,10 +474,10 @@ export default function DeductionLettersPanel() {
                     }}
                     className={`${input} max-w-xs`}
                   >
-                    <option value="">+ บรรทัดจากชีทสรุป</option>
+                    <option value="">+ บรรทัดจากชีทสรุป / ช่วงในชีท</option>
                     {data?.lines.map((l) => (
                       <option key={lineId(l)} value={lineId(l)}>
-                        {`${l.unit} › สรุป: ${l.label}${l.many ? ` (ช่อง ${l.col + 1})` : ""}`} — {formatAmount(l.amount)}
+                        {`${l.unit} › ${l.label}${l.many ? ` (ช่อง ${l.col + 1})` : ""}`} — {formatAmount(l.amount)}
                       </option>
                     ))}
                   </select>
