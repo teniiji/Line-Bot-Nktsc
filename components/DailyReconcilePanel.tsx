@@ -979,6 +979,8 @@ export default function DailyReconcilePanel() {
   ) => {
     setBindOffer(null);
     setRoundNote(null);
+    // An error from another row's save is not this form's.
+    setError(null);
     setActing(target);
     setActMemberNumber(memberNumber ?? "");
     setActMemberName("");
@@ -1447,6 +1449,7 @@ export default function DailyReconcilePanel() {
     target: actTarget,
     setTarget: setActTarget,
     saving,
+    error,
     onBind: bindAccount,
     onRecord: recordDeposit,
     onBulkRecord: bulkRecordDeposits,
@@ -2941,6 +2944,10 @@ interface RecordActions {
   target: string;
   setTarget: (value: string) => void;
   saving: boolean;
+  // What the last save said went wrong. Shown in the form as well as at the
+  // top of the panel, which is a screen away from a row in เงินเข้าที่ไม่รู้ว่า
+  // ใครโอน — a refusal there looked like a button that did nothing.
+  error: string | null;
   onBind: (accountNumber: string, memberNumber?: string) => void;
   onRecord: (depositId: string) => void;
   // Records several lines in one go — the "เลือกแล้วบันทึกทีเดียว" toolbar in
@@ -3147,6 +3154,13 @@ const ActionForm = ({
               value={actions.note}
               onChange={(e) => actions.setNote(e.target.value)}
               placeholder={nonMember ? "เป็นเงินอะไร เช่น เงินประกันเครื่องถ่ายเอกสาร" : "ระบุว่าเป็นรายการอะไร"}
+              // Enter saves here too: for money that is no member's this is
+              // the last box, and the member-number box that used to take
+              // Enter is not shown.
+              onKeyDown={(e) => {
+                if (e.key === "Escape") actions.close();
+                if (e.key === "Enter" && ready && !actions.saving) submit();
+              }}
               autoFocus
               title="เลือกอื่นๆ แล้วต้องเขียนด้วยว่าเงินก้อนนี้เป็นค่าอะไร ข้อความนี้จะไปอยู่ในรายละเอียดของรายการ"
               className="border border-amber-400 rounded px-2 py-1 w-56 bg-white"
@@ -3164,6 +3178,11 @@ const ActionForm = ({
       <button onClick={actions.close} className="text-slate-500 hover:underline">
         ยกเลิก
       </button>
+      {actions.error && !actions.saving && (
+        <p role="alert" className="w-full m-0 text-sm text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">
+          {actions.error}
+        </p>
+      )}
       {mode === "record" && actions.category === DEDUCTION_CATEGORY && owed.length > 0 && (
         <div className="w-full flex flex-wrap items-center gap-2 text-xs bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
           <span className="text-amber-900">สมาชิกคนนี้ยังค้างเดือนอื่นด้วย — ยอดนี้นับเป็นของ</span>
