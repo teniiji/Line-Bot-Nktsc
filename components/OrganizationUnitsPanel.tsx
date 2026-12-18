@@ -20,6 +20,7 @@ export default function OrganizationUnitsPanel() {
   const [open, setOpen] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
   const [editContactName, setEditContactName] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editLineUserId, setEditLineUserId] = useState("");
@@ -69,6 +70,7 @@ export default function OrganizationUnitsPanel() {
 
   const startEdit = (u: OrganizationUnitEntry) => {
     setEditingId(u.id);
+    setEditName(u.name);
     setEditContactName(u.contactName ?? "");
     setEditEmail(u.email ?? "");
     setEditLineUserId(u.lineUserId ?? "");
@@ -88,6 +90,7 @@ export default function OrganizationUnitsPanel() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          name: editName,
           contactName: editContactName,
           email: editEmail,
           lineUserId: editLineUserId,
@@ -169,7 +172,16 @@ export default function OrganizationUnitsPanel() {
                   {units.map((u) => (
                     <tr key={u.id} className="border-t border-slate-100">
                       <td className="px-4 py-2">
-                        {u.name}
+                        {editingId === u.id ? (
+                          <input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="border border-slate-300 rounded px-2 py-1 text-sm w-48"
+                            aria-label="ชื่อหน่วยงาน"
+                          />
+                        ) : (
+                          u.name
+                        )}
                         {u.groupName && (
                           <span className="text-xs text-slate-400"> · {u.groupName}</span>
                         )}

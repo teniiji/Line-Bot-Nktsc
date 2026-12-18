@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { LINE_TARGET_FORMAT_ERROR, lineTargetKind } from "@/lib/lineGroups";
+import { UnitRenameError, renameUnit } from "@/lib/unitRename";
 
-// Edits one unit's contact details.
+// Edits one unit's name and contact details.
 //
 // Unlike MemberRoster.lineUserId — which staff may only ever clear, because
 // there it is an identity binding the bot checks against impersonation —
@@ -15,6 +16,18 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   const body = await request.json();
+
+  // A new name goes first: it is checked against every other unit and
+  // carried to this unit's round files and remembered file names
+  // (lib/unitRename.ts). The contact fields below then save as before.
+  if (body.name !== undefined) {
+    try {
+      await renameUnit(params.id, body.name);
+    } catch (err) {
+      if (err instanceof UnitRenameError) return NextResponse.json({ error: err.message }, { status: err.status });
+      throw err;
+    }
+  }
 
   const data: {
     contactName?: string | null;

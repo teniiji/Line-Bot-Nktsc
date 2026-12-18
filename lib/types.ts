@@ -156,6 +156,9 @@ export interface DeductionRoundSummary {
 export interface DeductionUnitRow {
   id: string;
   unitName: string;
+  // The OrganizationUnit of that name, for renaming it; null when the round
+  // names a unit the unit list does not have.
+  unitId: string | null;
   groupName: string | null;
   contactName: string | null;
   email: string | null;

@@ -157,6 +157,28 @@ export default function DeductionRoundsPanel() {
     return body.data as DeductionRoundSummary[] | undefined;
   }, []);
 
+  // Renaming a unit from its row (lib/unitRename.ts): the name moves with
+  // the unit to every round and to the file names remembered for it.
+  const [renaming, setRenaming] = useState<{ fileId: string; unitId: string; name: string } | null>(null);
+  const saveRename = async () => {
+    if (!renaming) return;
+    setError(null);
+    setNotice(null);
+    const res = await fetch(`/api/organization-units/${renaming.unitId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: renaming.name }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(body.error || "เปลี่ยนชื่อไม่สำเร็จ");
+      return;
+    }
+    setNotice(`เปลี่ยนชื่อหน่วยงานเป็น "${body.name}" แล้ว — ทุกรอบและชื่อไฟล์ที่จำไว้ใช้ชื่อใหม่`);
+    setRenaming(null);
+    if (selectedId) await fetchUnits(selectedId);
+  };
+
   const fetchUnits = useCallback(async (roundId: string) => {
     setLoadingUnits(true);
     const res = await fetch(`/api/deduction-rounds/${roundId}`);
@@ -1021,7 +1043,44 @@ export default function DeductionRoundsPanel() {
                   {shownUnits.map((u) => (
                     <tr key={u.id} className="border-t border-slate-100">
                       <td className="px-4 py-2">
-                        {u.unitName}
+                        {renaming?.fileId === u.id ? (
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <label htmlFor={`rename-${u.id}`} className="sr-only">
+                              ชื่อหน่วยงานใหม่
+                            </label>
+                            <input
+                              id={`rename-${u.id}`}
+                              value={renaming.name}
+                              onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveRename();
+                                if (e.key === "Escape") setRenaming(null);
+                              }}
+                              autoFocus
+                              className="border border-slate-300 rounded px-2 py-1 text-sm w-56"
+                            />
+                            <button type="button" onClick={saveRename} className="px-2 py-1 rounded bg-slate-900 text-white text-xs">
+                              บันทึก
+                            </button>
+                            <button type="button" onClick={() => setRenaming(null)} className="text-xs text-slate-500 hover:underline">
+                              ยกเลิก
+                            </button>
+                          </span>
+                        ) : (
+                          <>
+                            {u.unitName}
+                            {u.unitId && (
+                              <button
+                                type="button"
+                                onClick={() => setRenaming({ fileId: u.id, unitId: u.unitId!, name: u.unitName })}
+                                className="ml-1.5 text-xs text-slate-500 hover:text-slate-900 hover:underline"
+                                aria-label={`แก้ชื่อหน่วยงาน ${u.unitName}`}
+                              >
+                                แก้ชื่อ
+                              </button>
+                            )}
+                          </>
+                        )}
                         {u.groupName && (
                           <span className="text-xs text-slate-400"> · {u.groupName}</span>
                         )}
