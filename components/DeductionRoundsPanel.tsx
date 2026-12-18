@@ -8,6 +8,7 @@ import { describeDeductionPeriod } from "@/lib/deductionPeriod";
 import {
   filesForPeriod,
   isDeductionWorkbook,
+  notForUnits,
   keysToRemember,
   matchFolderFile,
   suggestUnitName,
@@ -136,7 +137,13 @@ export default function DeductionRoundsPanel() {
   const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [bulkFound, setBulkFound] = useState<{ total: number; inPeriod: boolean } | null>(null);
+  const [bulkFound, setBulkFound] = useState<{
+    total: number;
+    inPeriod: boolean;
+    // Workbooks that are not a unit's file (lib/deductionFileMatch.ts
+    // notForUnits), left out of the matching, and why.
+    skipped: { path: string; reason: string }[];
+  } | null>(null);
   const [confirmSendAll, setConfirmSendAll] = useState(false);
   // The name a file with no unit to match would be added under, by row.
   const [newUnitNames, setNewUnitNames] = useState<Record<number, string>>({});
@@ -313,7 +320,15 @@ export default function DeductionRoundsPanel() {
       setError("ไม่พบไฟล์ Excel (.xlsx / .xls) ในที่เลือก");
       return;
     }
-    const chosen = selectedRound ? filesForPeriod(workbooks, selectedRound.period) : workbooks;
+    const inRound = selectedRound ? filesForPeriod(workbooks, selectedRound.period) : workbooks;
+    const skipped = inRound
+      .map((e) => ({ path: e.path, reason: notForUnits(e.file.name) }))
+      .filter((x): x is { path: string; reason: string } => x.reason !== null);
+    const chosen = inRound.filter((e) => notForUnits(e.file.name) === null);
+    if (chosen.length === 0) {
+      setError(`ไม่พบไฟล์รายการหักของหน่วยงานในที่เลือก — ข้าม ${skipped.length} ไฟล์ที่เป็นไฟล์รวม ผลหักไม่ได้ หรือ Statement`);
+      return;
+    }
     let remembered = new Map<string, string>();
     try {
       const res = await fetch("/api/deduction-rounds/aliases");
@@ -346,7 +361,7 @@ export default function DeductionRoundsPanel() {
             : a.unitName.localeCompare(b.unitName, "th")
     );
     setError(null);
-    setBulkFound({ total: workbooks.length, inPeriod: chosen.length !== workbooks.length });
+    setBulkFound({ total: workbooks.length, inPeriod: inRound.length !== workbooks.length, skipped });
     setNewUnitNames({});
     setBulkRows(rows);
     setBulkSummary(null);
@@ -807,6 +822,21 @@ export default function DeductionRoundsPanel() {
                       </span>
                     )}
                   </p>
+                  {bulkFound && bulkFound.skipped.length > 0 && (
+                    <details className="mt-0.5 text-xs text-slate-600">
+                      <summary className="cursor-pointer">
+                        ข้าม {bulkFound.skipped.length} ไฟล์ที่ไม่ใช่รายการหักของหน่วยงาน (
+                        {[...new Set(bulkFound.skipped.map((x) => x.reason))].join(", ")})
+                      </summary>
+                      <ul className="mt-1 ml-4 list-disc">
+                        {bulkFound.skipped.map((x) => (
+                          <li key={x.path} className="break-all">
+                            {x.path} <span className="text-slate-400">— {x.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                   <p className="mt-0.5">
                     <span className="text-green-700">จับคู่ได้ {matched}</span>
                     {unmatched > 0 && <span className="text-amber-700"> · ยังไม่ได้จับคู่ {unmatched}</span>}

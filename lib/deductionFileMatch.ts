@@ -89,6 +89,23 @@ export function isDeductionWorkbook(name: string): boolean {
   return /\.(xlsx|xls)$/i.test(name) && !name.startsWith("~$") && !name.startsWith(".");
 }
 
+// Workbooks in the month's folder that are not a unit's รายการหัก, and so
+// are never offered for matching:
+//   - the results back from a unit, ไม่ได้ / เก็บไม่ได้ (".._ไม่ได้.xlsx");
+//   - the cooperative's own totals ("1269_รวม.xlsx", "1269_รวม_ไม่ได้.xlsx");
+//   - bank statements ("413-12-14-1.xls", "447Statement.xls"), named for
+//     an account and a date.
+// The reason is shown beside each file skipped.
+export function notForUnits(name: string): string | null {
+  const stem = normalize(name.replace(/\.(xlsx|xls)$/i, ""));
+  if (/ไม่ได้/.test(stem)) return "ผลหักไม่ได้";
+  // An account and a date, "413-12-14-1" — not a bare number: a unit's
+  // file may well be named only for its month ("1269.xlsx" in its folder).
+  if (/statement|สเตทเมน/i.test(stem) || /^\d{3}( \d{1,2}){2,}$/.test(stem)) return "Statement ธนาคาร";
+  if (/(^|[\s_\-.])รวม($|[\s_\-.])/.test(stem)) return "ไฟล์รวม";
+  return null;
+}
+
 // Of a whole tree, the files for this round: where any sit under a folder
 // named for the round's MMYY code, only those — the folder holds every
 // earlier month too.
