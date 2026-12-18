@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { readFirstSheetRows, readNamedSheetRows } from "@/lib/excelUpload";
-import { isSummarySheet, summaryLines, type SummaryLine } from "@/lib/summarySheet";
+import { fileLines, isSummarySheet, type SummaryLine } from "@/lib/summarySheet";
 import type { Prisma } from "@prisma/client";
 import { deductionFileTotal, type DeductionFileTotal } from "@/lib/deductionFileTotal";
 
@@ -93,16 +93,18 @@ export async function POST(
   // gave them. A file the reader cannot make sense of is still stored and
   // sendable — it just goes out without a total, as before.
   let read: DeductionFileTotal | null = null;
+  let mainRows: unknown[][] | null = null;
   try {
-    read = deductionFileTotal(await readFirstSheetRows(file));
+    mainRows = await readFirstSheetRows(file);
+    read = deductionFileTotal(mainRows);
   } catch (err) {
     console.warn("[deduction-rounds] could not read total:", err);
   }
-  // Its สรุป page by line, for the month's letters (lib/summarySheet.ts).
+  // Its สรุป page and the blocks of its main page by line, for the month's
+  // letters (lib/summarySheet.ts).
   let summary: SummaryLine[] = [];
   try {
-    const rows = await readNamedSheetRows(file, isSummarySheet);
-    if (rows) summary = summaryLines(rows);
+    summary = fileLines(await readNamedSheetRows(file, isSummarySheet), mainRows);
   } catch (err) {
     console.warn("[deduction-rounds] could not read สรุป:", err);
   }

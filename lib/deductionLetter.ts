@@ -120,8 +120,10 @@ export function accountProblem(account: string): string | null {
 export interface RoundFile {
   unitName: string;
   amount: number | null;
-  // Its สรุป page by line; empty with none.
+  // Its lines (สรุป page, blocks of the main page); empty with none.
   summary: SummaryLine[];
+  // A file is in place, whether or not its total could be read.
+  hasFile?: boolean;
 }
 
 export interface RowAmount extends LetterRowSpec {
@@ -157,7 +159,13 @@ export function rowAmounts(letter: Pick<LetterSpec, "rows">, files: RoundFile[])
     for (const u of r.units) {
       const f = byName.get(u);
       if (!f) return { ...r, amount: null, problem: `ไม่มี "${u}" ในรอบนี้` };
-      if (f.amount === null) return { ...r, amount: null, problem: `"${u}" ยังไม่มีไฟล์หรือยอด` };
+      if (f.amount === null) {
+        return {
+          ...r,
+          amount: null,
+          problem: f.hasFile ? `อ่านยอดจากไฟล์ "${u}" ไม่ได้ — พิมพ์ยอดเอง` : `"${u}" ยังไม่มีไฟล์`,
+        };
+      }
       if ((uses.get(u) ?? 0) > 1) {
         return { ...r, amount: null, problem: `ยอดอยู่รวมในไฟล์ "${u}" (${money(f.amount)}) — ใส่ยอดแยกแถวนี้เอง หรือเลือกบรรทัดในชีทสรุป` };
       }
@@ -203,7 +211,9 @@ export function guessSources(rows: ImportedRow[], files: RoundFile[], taken: Set
         return col < 0 ? [] : [{ unit: f.unitName, key: l.key, label: l.label, col }];
       })
     );
-    return hits.length === 1 ? hits[0] : null;
+    // The same figure twice in one file — a สรุป line and the block it sums
+    // — is one place: the first (the สรุป page) is taken.
+    return hits.length > 0 && hits.every((h) => h.unit === hits[0].unit) ? hits[0] : null;
   };
   const take = (s: RowSources) => {
     s.units.forEach((u) => taken.add(u));
