@@ -61,6 +61,7 @@ export const API_RULES: ApiRule[] = [
   { prefix: "/api/member-roster", read: ["daily", "carried-debts", "settings"], write: ["settings"] },
   { prefix: "/api/control-units", read: ["statement", "settings"], write: ["settings"] },
   { prefix: "/api/deduction-rounds", read: ["deductions"] },
+  { prefix: "/api/deduction-letters", read: ["deductions"] },
   { prefix: "/api/organization-units", read: ["deductions", "settings"] },
   { prefix: "/api/coverage", read: ["coverage", "enrollment"], write: ["coverage"] },
   { prefix: "/api/enrollments", read: ["enrollment", "coverage", "daily", "carried-debts"], write: ["enrollment"] },
@@ -81,9 +82,14 @@ export const API_RULES: ApiRule[] = [
 ];
 
 // POSTs that write nothing — they make a document or read a file — and so
-// need only view: the default-notice letter, and the column guess before a
-// sheet is uploaded.
-const READ_ONLY_POSTS: RegExp[] = [/^\/api\/default-notice$/, /^\/api\/statement-rounds\/[^/]+\/sheet-preview$/];
+// need only view: the default-notice letter, the column guess before a sheet
+// is uploaded, and the month's deduction letters.
+const READ_ONLY_POSTS: RegExp[] = [
+  /^\/api\/default-notice$/,
+  /^\/api\/statement-rounds\/[^/]+\/sheet-preview$/,
+  // The month's หนังสือขอความอนุเคราะห์หักเงิน as a Word file.
+  /^\/api\/deduction-rounds\/[^/]+\/letters$/,
+];
 
 const levelOf = (p: Permissions, tab: string): AccessLevel => p[tab] ?? "none";
 const rank: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2 };

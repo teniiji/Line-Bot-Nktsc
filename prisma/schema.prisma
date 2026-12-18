@@ -659,6 +659,32 @@ model DeductionUnitFile {
   @@index([roundId])
 }
 
+// One letter of หนังสือขอความอนุเคราะห์หักเงิน — what goes to an agency each
+// month with its รายการหัก: who it is to, the paragraph, the account the
+// money goes to, and the table's rows. Each row names the units of the
+// round whose files make up its amount (DeductionUnitFile.unitName, as
+// text like the rest). Brought in from last month's Word file
+// (lib/deductionLetterImport.ts) and edited on the รายการหัก tab; the
+// month, numbers, dates and amounts are filled in when the letters are made
+// (lib/deductionLetter.ts).
+model DeductionLetter {
+  id        String   @id @default(cuid())
+  position  Int
+  // เรียน …
+  recipient String
+  // "ด้วยสหกรณ์ฯ ขอความอนุเคราะห์หักเงินเดือน … ดังนี้"
+  body      String
+  // "413-1-00127-6"
+  account   String
+  // [{ label: "ข้าราชการ", units: ["สพป.นค.เขต 1"] }] — one row with an
+  // empty label for a letter with a single amount.
+  rows      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([position])
+}
+
 // A file or folder name staff have uploaded a unit's รายการหัก under, keyed
 // without its month and year (aliasKey in lib/deductionFileMatch.ts), so the
 // next month's files from the same place match that unit by themselves.

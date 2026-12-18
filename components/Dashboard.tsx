@@ -30,6 +30,7 @@ import CollapsibleSections from "@/components/CollapsibleSections";
 import TestDataCleanupPanel from "@/components/TestDataCleanupPanel";
 import DeductionRoundsPanel from "@/components/DeductionRoundsPanel";
 import OrganizationUnitsPanel from "@/components/OrganizationUnitsPanel";
+import DeductionLettersPanel from "@/components/DeductionLettersPanel";
 import StatementReconcilePanel from "@/components/StatementReconcilePanel";
 import DailyReconcilePanel from "@/components/DailyReconcilePanel";
 import CarriedDebtsTab from "@/components/CarriedDebtsTab";
@@ -461,6 +462,7 @@ export default function Dashboard() {
             content: (
               <div className="space-y-6">
                 <DeductionRoundsPanel />
+                <DeductionLettersPanel />
                 <OrganizationUnitsPanel />
               </div>
             ),

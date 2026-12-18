@@ -17,10 +17,10 @@ import type { Letter } from "./defaultNotice";
 const FONT = "Angsana New";
 const SIZE = 32; // half-points: 16 pt
 const PAGE = { w: 11906, h: 16838, top: 567, right: 1134, bottom: 709, left: 1440 };
-const TEXT_WIDTH = PAGE.w - PAGE.left - PAGE.right;
-const RIGHT_BLOCK = 4700; // where the address and signature start
-const LABEL_TAB = 1000; // เรื่อง / เรียน / อ้างถึง
-const FIRST_LINE = 1440;
+export const TEXT_WIDTH = PAGE.w - PAGE.left - PAGE.right;
+export const RIGHT_BLOCK = 4700; // where the address and signature start
+export const LABEL_TAB = 1000; // เรื่อง / เรียน / อ้างถึง
+export const FIRST_LINE = 1440;
 
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("th", { granularity: "word" }) : null;
@@ -56,7 +56,7 @@ function run(text: string, o: RunOpts = {}): string {
     .join("");
 }
 
-interface ParaOpts extends RunOpts {
+export interface ParaOpts extends RunOpts {
   align?: "left" | "center" | "right";
   left?: number;
   hanging?: number;
@@ -67,7 +67,7 @@ interface ParaOpts extends RunOpts {
   keepNext?: boolean;
 }
 
-function para(text: string, o: ParaOpts = {}): string {
+export function para(text: string, o: ParaOpts = {}): string {
   const ind =
     o.left || o.hanging || o.firstLine
       ? `<w:ind w:left="${o.left ?? 0}"${o.hanging ? ` w:hanging="${o.hanging}"` : ""}${o.firstLine ? ` w:firstLine="${o.firstLine}"` : ""}/>`
@@ -85,7 +85,7 @@ function para(text: string, o: ParaOpts = {}): string {
   return `<w:p><w:pPr>${pPr}</w:pPr>${run(text, o)}</w:p>`;
 }
 
-function seal(pageBreakBefore: boolean, id: number): string {
+export function seal(pageBreakBefore: boolean, id: number): string {
   const cx = 962025;
   const cy = 952500;
   return (
@@ -99,10 +99,10 @@ function seal(pageBreakBefore: boolean, id: number): string {
   );
 }
 
-function cell(text: string, width: number, o: { bold?: boolean; align?: "left" | "center" | "right"; span?: number } = {}): string {
+export function cell(text: string, width: number, o: { bold?: boolean; align?: "left" | "center" | "right"; span?: number; size?: number } = {}): string {
   return (
     `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${o.span && o.span > 1 ? `<w:gridSpan w:val="${o.span}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>` +
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${o.align ?? "left"}"/></w:pPr>${run(text, { bold: o.bold })}</w:p></w:tc>`
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${o.align ?? "left"}"/></w:pPr>${run(text, { bold: o.bold, size: o.size })}</w:p></w:tc>`
   );
 }
 
@@ -160,15 +160,28 @@ const NS =
   'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 
 export function documentXml(letters: Letter[]): string {
-  const body = letters.map((l, i) => letterXml(l, i)).join("");
-  const sect = `<w:sectPr><w:pgSz w:w="${PAGE.w}" w:h="${PAGE.h}" w:code="9"/><w:pgMar w:top="${PAGE.top}" w:right="${PAGE.right}" w:bottom="${PAGE.bottom}" w:left="${PAGE.left}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`;
+  return wrapDocument(letters.map((l, i) => letterXml(l, i)).join(""));
+}
+
+// The page and its margins around a body of paragraphs and tables.
+export interface PageSetup {
+  w: number;
+  h: number;
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export function wrapDocument(body: string, page: PageSetup = PAGE): string {
+  const sect = `<w:sectPr><w:pgSz w:w="${page.w}" w:h="${page.h}" w:code="9"/><w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" w:left="${page.left}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`;
 }
 
-const STYLES =
+const styles = (font: string) =>
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr>` +
-  `<w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:eastAsia="${FONT}" w:cs="${FONT}"/><w:sz w:val="${SIZE}"/><w:szCs w:val="${SIZE}"/>` +
+  `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${SIZE}"/><w:szCs w:val="${SIZE}"/>` +
   `<w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="th-TH"/></w:rPr></w:rPrDefault>` +
   `<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
   `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
@@ -198,12 +211,17 @@ const DOC_RELS =
   `</Relationships>`;
 
 export async function lettersDocx(letters: Letter[]): Promise<Buffer> {
+  return packDocx(documentXml(letters));
+}
+
+// A Word file of one document.xml, with the seal as its one image.
+export async function packDocx(document: string, font: string = FONT): Promise<Buffer> {
   const zip = new JSZip();
   zip.file("[Content_Types].xml", CONTENT_TYPES);
   zip.file("_rels/.rels", ROOT_RELS);
   zip.file("word/_rels/document.xml.rels", DOC_RELS);
-  zip.file("word/styles.xml", STYLES);
-  zip.file("word/document.xml", documentXml(letters));
+  zip.file("word/styles.xml", styles(font));
+  zip.file("word/document.xml", document);
   zip.file("word/media/seal.png", Buffer.from(COOP_SEAL_PNG_BASE64, "base64"));
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }

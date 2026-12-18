@@ -6,6 +6,7 @@ export const AUDIT_MODEL_LABELS: Record<string, string> = {
   DeductionRound: "รอบรายการหัก",
   DeductionUnitFile: "ไฟล์รายการหักรายหน่วย",
   DeductionFileAlias: "ชื่อไฟล์ ↔ หน่วยงาน",
+  DeductionLetter: "หนังสือแจ้งรายการหัก",
   CarriedDebt: "หนี้ยกมา",
   CarriedDebtPayment: "การชำระหนี้ยกมา",
   CarriedDebtDismissal: "ตัดรายการที่ไม่ใช่ของหนี้ยกมา",
