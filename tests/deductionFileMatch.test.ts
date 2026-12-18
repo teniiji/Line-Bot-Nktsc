@@ -3,6 +3,7 @@ import {
   aliasKey,
   filesForPeriod,
   isDeductionWorkbook,
+  notForUnits,
   isDispatchFolder,
   keysToRemember,
   matchFileNameToUnit,
@@ -144,5 +145,29 @@ describe("suggestUnitName", () => {
     expect(suggestUnitName("รายการหัก ศึกษาธิการเลย เดือน ตุลาคม 2569.xlsx")).toBe("ศึกษาธิการเลย");
     expect(suggestUnitName("รายการหัก_สพป_นค_เขต_2_1069.xlsx")).toBe("สพป นค เขต 2");
     expect(suggestUnitName("อบต.พระบาทนาสิงห์.xls")).toBe("อบต.พระบาทนาสิงห์");
+  });
+});
+
+describe("notForUnits", () => {
+  it("skips results, totals and bank statements", () => {
+    expect(notForUnits("รายการหัก บำนาญ บึงกาฬ เดือน ธันวาคม 2569_ไม่ได้.xlsx")).toBe("ผลหักไม่ได้");
+    expect(notForUnits("1269_รวม_ไม่ได้.xlsx")).toBe("ผลหักไม่ได้");
+    expect(notForUnits("1269_รวม.xlsx")).toBe("ไฟล์รวม");
+    expect(notForUnits("รวม 1269.xlsx")).toBe("ไฟล์รวม");
+    expect(notForUnits("413-12-14-1.xls")).toBe("Statement ธนาคาร");
+    expect(notForUnits("413-12-15.xls")).toBe("Statement ธนาคาร");
+    expect(notForUnits("447Statement.xls")).toBe("Statement ธนาคาร");
+  });
+  it("keeps every unit's own file", () => {
+    for (const n of [
+      "รายการหัก บำนาญ บึงกาฬ เดือน ธันวาคม 2569.xlsx",
+      "ตจว1.xlsx",
+      "1269.xlsx",
+      "รวมใจ.xlsx",
+      "ร.ร.ชุมชนรวมมิตร.xlsx",
+      "สพป นค เขต 1.xls",
+    ]) {
+      expect(notForUnits(n)).toBeNull();
+    }
   });
 });
