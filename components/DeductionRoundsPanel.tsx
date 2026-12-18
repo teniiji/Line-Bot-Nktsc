@@ -928,12 +928,11 @@ export default function DeductionRoundsPanel() {
                                 <span className="text-red-600"> · มีไฟล์อื่นจับคู่หน่วยงานนี้ซ้ำ — ติ๊กไว้ไฟล์เดียว</span>
                               )}
                             </span>
-                            {/* Also for a file the folder put on a unit together with
-                                others (a folder holding several agencies' files
-                                that is not named "ส่ง…" — see isDispatchFolder):
-                                each is likely a recipient of its own. */}
-                            {(!row.unitName ||
-                              (row.via === "folder" && row.include && duplicateUnitNames.has(row.unitName))) && (
+                            {/* Also for any file put on a unit together with others
+                                — by a folder holding several agencies' files, or a
+                                name that starts with a unit's ("เทศบาล…"): each is
+                                likely a recipient of its own. */}
+                            {(!row.unitName || (row.include && duplicateUnitNames.has(row.unitName))) && (
                               <span className="flex flex-wrap items-center gap-1.5 mt-1 text-xs">
                                 <span className="text-slate-500">
                                   {row.unitName ? "หรือแยกเป็นหน่วยงานของไฟล์นี้:" : "ไม่มีในรายชื่อ? เพิ่มเป็นหน่วยงานใหม่:"}

@@ -33,9 +33,32 @@ describe("matchFileNameToUnit", () => {
     expect(matchFileNameToUnit("สพป.นค  เขต-1.xlsx", units)).toBe("สพป.นค เขต 1");
   });
 
+  it("takes the unit the file's own name is exactly, over one that is only part of it", () => {
+    const units2 = ["โรงเรียนบ้านโคก", "โรงเรียนบ้านโคกใหญ่"];
+    expect(matchFileNameToUnit("โรงเรียนบ้านโคกใหญ่_เดือนกันยายน.xlsx", units2)).toBe("โรงเรียนบ้านโคกใหญ่");
+  });
+
   it("refuses to guess when more than one unit could match", () => {
-    const ambiguousUnits = ["โรงเรียนบ้านโคก", "โรงเรียนบ้านโคกใหญ่"];
-    expect(matchFileNameToUnit("โรงเรียนบ้านโคกใหญ่_เดือนกันยายน.xlsx", ambiguousUnits)).toBeNull();
+    const ambiguousUnits = ["โรงเรียนบ้านโคก", "บ้านโคกใหญ่"];
+    expect(matchFileNameToUnit("โรงเรียนบ้านโคกใหญ่.xlsx", ambiguousUnits)).toBeNull();
+  });
+
+  it("does not put a longer-named recipient on a unit whose name it starts with", () => {
+    const u = ["เทศบาล", "อบจ.หนองคาย"];
+    expect(matchFileNameToUnit("รายการหัก เทศบาล เดือน ธันวาคม 2569.xlsx", u)).toBe("เทศบาล");
+    for (const f of [
+      "รายการหัก เทศบาลเมืองเลย เดือน ธันวาคม 2569.xlsx",
+      "รายการหัก เทศบาล ต.ชาง เดือน ธันวาคม 2569.xlsx",
+      "รายการหัก เทศบาลตำบลเซกา เดือน ธันวาคม 2569.xlsx",
+      "รายการหัก เทศบาลพระพุทธบาท เดือน ธันวาคม 2569.xlsx",
+    ]) {
+      expect(matchFileNameToUnit(f, u)).toBeNull();
+    }
+  });
+
+  it("still takes a unit's file with a fix or version noted on it", () => {
+    expect(matchFileNameToUnit("รายการหัก เทศบาล เดือน ธันวาคม 2569 (แก้ไข).xlsx", ["เทศบาล"])).toBe("เทศบาล");
+    expect(matchFileNameToUnit("รายการหัก เทศบาล ธันวาคม 2569 ใหม่ 2.xlsx", ["เทศบาล"])).toBe("เทศบาล");
   });
 
   it("returns null when nothing matches", () => {
@@ -169,5 +192,16 @@ describe("notForUnits", () => {
     ]) {
       expect(notForUnits(n)).toBeNull();
     }
+  });
+});
+
+describe("a recipient named after a unit, in another unit's folder", () => {
+  it("is offered as a new unit, not put on the folder's unit or the shorter name", () => {
+    const u = ["เทศบาล", "อบจ"];
+    expect(matchFolderFile("1รายการหัก/อบจ/1269/รายการหัก เทศบาล ต.ชาง เดือน ธันวาคม 2569.xlsx", u, new Map())).toMatchObject({ unitName: null, via: null });
+    expect(matchFolderFile("1รายการหัก/เทศบาล/1269/รายการหัก เทศบาล เดือน ธันวาคม 2569.xlsx", u, new Map())).toMatchObject({ unitName: "เทศบาล", via: "file" });
+    // A choice made for it before still holds.
+    const remembered = new Map([[aliasKey("รายการหัก เทศบาลเมืองเลย เดือน ธันวาคม 2569.xlsx"), "อบจ"]]);
+    expect(matchFolderFile("x/1269/รายการหัก เทศบาลเมืองเลย เดือน มกราคม 2570.xlsx", u, remembered)).toMatchObject({ unitName: "อบจ", via: "remembered" });
   });
 });
