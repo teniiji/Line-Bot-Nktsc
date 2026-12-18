@@ -18,6 +18,9 @@ export interface StaffSession {
   sid: string;
   name: string;
   role: "staff" | "admin";
+  // The tabs a member of staff may use, as lib/permissions.ts
+  // encodePermissions writes them; absent when they may use every tab.
+  perms?: string;
   // Seconds since the epoch.
   exp: number;
 }
@@ -73,6 +76,7 @@ export async function verifySession(
     const s = JSON.parse(new TextDecoder().decode(bytes)) as StaffSession;
     if (typeof s.sid !== "string" || typeof s.name !== "string" || typeof s.exp !== "number") return null;
     if (s.role !== "staff" && s.role !== "admin") return null;
+    if (s.perms !== undefined && typeof s.perms !== "string") return null;
     if (s.exp <= nowSeconds) return null;
     return s;
   } catch {
@@ -89,4 +93,6 @@ export const ACTOR_HEADERS = {
   role: "x-nktsc-actor-role",
   // "POST /api/member-bank-accounts", for the audit log.
   request: "x-nktsc-request",
+  // The session's tab permissions (StaffSession.perms), when it has them.
+  perms: "x-nktsc-actor-perms",
 } as const;

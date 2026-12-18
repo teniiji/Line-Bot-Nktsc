@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { lineLoginEnabled } from "@/lib/authConfig";
 import { callbackUrl, exchangeCode, LineLoginError, OAUTH_COOKIE, safeNext, verifyIdToken } from "@/lib/lineLogin";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession } from "@/lib/staffSession";
+import { encodePermissions, parsePermissions } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -53,11 +54,15 @@ export async function GET(request: NextRequest) {
   if (staff.status !== "active") return toLogin("disabled");
 
   await prisma.staffUser.update({ where: { id: staff.id }, data: { lastLoginAt: new Date() } });
+  const role = staff.role === "admin" ? "admin" : "staff";
+  // Admins may use every tab; for staff the session carries what they may.
+  const perms = role === "staff" ? encodePermissions(parsePermissions(staff.permissions) ?? null) : null;
   const token = await signSession(
     {
       sid: staff.id,
       name: staff.displayName,
-      role: staff.role === "admin" ? "admin" : "staff",
+      role,
+      ...(perms !== null ? { perms } : {}),
       exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
     },
     process.env.SESSION_SECRET!

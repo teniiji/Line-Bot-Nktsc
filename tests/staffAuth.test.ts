@@ -85,7 +85,7 @@ describe("actorFromHeaders", () => {
           "x-nktsc-request": "DELETE /api/member-bank-accounts/x",
         })
       )
-    ).toEqual({ kind: "staff", id: "s1", name: "สมศรี", role: "admin", request: "DELETE /api/member-bank-accounts/x" });
+    ).toEqual({ kind: "staff", id: "s1", name: "สมศรี", role: "admin", request: "DELETE /api/member-bank-accounts/x", perms: null });
     expect(actorFromHeaders(h({}))).toBeNull();
     expect(actorFromHeaders(h({ "x-nktsc-actor-kind": "root" }))).toBeNull();
   });

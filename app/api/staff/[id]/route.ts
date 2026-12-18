@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { canManageStaff, currentActor } from "@/lib/actor";
 import { basicAuthEnabled } from "@/lib/authConfig";
@@ -6,7 +7,7 @@ import { blockedChange, parseStaffChange } from "@/lib/staffRules";
 
 export const dynamic = "force-dynamic";
 
-// Approving, disabling, or changing the role of a member of staff. A change
+// Approving, disabling, or changing the role or tabs of a member of staff. A change
 // takes effect at their next sign-in (a session lasts one working day).
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   const actor = await currentActor();
@@ -25,10 +26,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
 
   const approving = change.status === "active" && target.status !== "active";
+  const { permissions, ...rest } = change;
   const updated = await prisma.staffUser.update({
     where: { id: target.id },
     data: {
-      ...change,
+      ...rest,
+      ...(permissions !== undefined ? { permissions: permissions === null ? Prisma.DbNull : permissions } : {}),
       ...(approving ? { approvedAt: new Date(), approvedBy: actor!.name } : {}),
     },
   });
