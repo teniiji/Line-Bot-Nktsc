@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { UnitRemoveError, removeRoundUnit } from "@/lib/unitRemove";
 
 export const dynamic = "force-dynamic";
 
@@ -30,4 +31,20 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     await prisma.deductionUnitFile.create({ data: { roundId: round.id, unitName: name } });
   }
   return NextResponse.json({ ok: true, unitName: name, created: !existing });
+}
+
+// Takes a unit that should not be there out of this round and the unit list
+// (lib/unitRemove.ts). body: { unitName, moveTo? } — moveTo names the unit in
+// this round its file belongs to.
+export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+  const body = await request.json().catch(() => ({}));
+  const unitName = typeof body.unitName === "string" ? body.unitName : "";
+  const moveTo = typeof body.moveTo === "string" && body.moveTo ? body.moveTo : null;
+  if (!unitName) return NextResponse.json({ error: "ต้องระบุหน่วยงาน" }, { status: 400 });
+  try {
+    return NextResponse.json({ ok: true, ...(await removeRoundUnit(params.id, unitName, moveTo)) });
+  } catch (err) {
+    if (err instanceof UnitRemoveError) return NextResponse.json({ error: err.message }, { status: err.status });
+    throw err;
+  }
 }

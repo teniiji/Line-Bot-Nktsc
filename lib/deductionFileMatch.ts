@@ -80,6 +80,18 @@ const THAI_MONTHS = [
   "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
 ];
 
+// A month written short — ธค, ธ.ค., พย. — with the year after it if any
+// ("พ.ย.69", "ธค 2569"), standing as a word of its own (a space, an
+// underscore or a bracket either side), so the same letters inside a longer
+// word are left alone.
+const SHORT_MONTH = new RegExp(
+  `(^|[\\s_()\\-])(?:${["ม.?ค", "ก.?พ", "มี.?ค", "เม.?ย", "พ.?ค", "มิ.?ย", "ก.?ค", "ส.?ค", "ก.?ย", "ต.?ค", "พ.?ย", "ธ.?ค"]
+    .map((m) => m.replace(".?", "\\.?"))
+    .join("|")})\\.?(?:\\s*\\d{2}(?:\\d{2})?)?(?=$|[\\s_()\\-])`,
+  "g"
+);
+export const dropShortMonths = (name: string) => name.replace(SHORT_MONTH, "$1 ");
+
 // What stays the same about a file or folder name from one month to the
 // next: the name without its extension, its month and its year. "รายการหัก
 // สพป นค เขต 2 เดือน สิงหาคม 2569" and "… กันยายน 2569" give the same key,
@@ -88,7 +100,7 @@ const THAI_MONTHS = [
 export function aliasKey(name: string): string {
   let key = normalize(name);
   for (const month of THAI_MONTHS) key = key.split(month).join(" ");
-  return key
+  return dropShortMonths(key)
     .replace(/\d{4,}/g, " ")
     .replace(/เดือน/g, " ")
     .replace(/\s+/g, " ")
@@ -224,7 +236,7 @@ export function keysToRemember(
 export function suggestUnitName(fileName: string): string {
   let name = fileName.replace(/\.(xlsx|xls)$/i, "").replace(/[_]+/g, " ");
   for (const month of THAI_MONTHS) name = name.split(month).join(" ");
-  return name
+  return dropShortMonths(name)
     .replace(/รายการหัก(เงิน)?/g, " ")
     .replace(/เดือน/g, " ")
     .replace(/\d{4,}/g, " ")

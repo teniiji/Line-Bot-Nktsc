@@ -13,6 +13,7 @@ import {
   matchFolderFile,
   suggestUnitName,
   type MatchVia,
+  dropShortMonths,
 } from "@/lib/deductionFileMatch";
 import {
   UNIT_FILTERS,
@@ -167,6 +168,53 @@ export default function DeductionRoundsPanel() {
   // Renaming a unit from its row (lib/unitRename.ts): the name moves with
   // the unit to every round and to the file names remembered for it.
   const [renaming, setRenaming] = useState<{ fileId: string; unitId: string; name: string } | null>(null);
+  // A unit being taken out of the round (lib/unitRemove.ts); moveTo is the
+  // unit its file goes to, "" to drop the file with it.
+  const [removing, setRemoving] = useState<{ unitName: string; hasFile: boolean; moveTo: string } | null>(null);
+  const startRemove = (u: { unitName: string; fileUrl: string | null }) => {
+    // The unit a month-named copy ("… ธค") was split off from: of the units
+    // not named for a month themselves, the one whose name shares the
+    // longest beginning with this one's.
+    const shared = (a: string, b: string) => {
+      let i = 0;
+      while (i < a.length && a[i] === b[i]) i++;
+      return i;
+    };
+    const bare = dropShortMonths(u.unitName).replace(/\s+/g, " ").trim();
+    const best = units
+      .filter((o) => o.unitName !== u.unitName && o.sendStatus !== "sent" && (!u.fileUrl || !o.fileUrl))
+      .filter((o) => dropShortMonths(o.unitName).replace(/\s+/g, " ").trim() === o.unitName.trim())
+      .map((o) => ({ name: o.unitName, n: shared(o.unitName, bare) }))
+      .sort((a, b) => b.n - a.n)[0];
+    setRemoving({ unitName: u.unitName, hasFile: Boolean(u.fileUrl), moveTo: u.fileUrl && best && best.n >= 4 ? best.name : "" });
+  };
+  const confirmRemove = async () => {
+    if (!removing || !selectedId) return;
+    setBusyUnit(removing.unitName);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/deduction-rounds/${selectedId}/units`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unitName: removing.unitName, moveTo: removing.moveTo || null }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(`${removing.unitName}: ${body.error || "ลบไม่สำเร็จ"}`);
+        return;
+      }
+      setNotice(
+        body.moved
+          ? `ลบ "${removing.unitName}" แล้ว — ย้ายไฟล์ไปที่ "${removing.moveTo}"`
+          : `ลบ "${removing.unitName}" ออกจากรอบนี้และรายชื่อหน่วยงานแล้ว`
+      );
+      setRemoving(null);
+      await Promise.all([fetchUnits(selectedId), fetchRounds()]);
+    } finally {
+      setBusyUnit(null);
+    }
+  };
   const saveRename = async () => {
     if (!renaming) return;
     setError(null);
@@ -1117,6 +1165,43 @@ export default function DeductionRoundsPanel() {
                           {u.hasLineId ? "มี LINE" : "ไม่มี LINE"}
                           {u.email ? ` · ${u.email}` : ""}
                         </div>
+                        {removing?.unitName === u.unitName && (
+                          <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800 space-y-1.5 max-w-md">
+                            <p>ลบ &quot;{u.unitName}&quot; ออกจากรอบนี้และรายชื่อหน่วยงาน (รอบถัดไปจะไม่ขึ้นอีก)</p>
+                            {removing.hasFile && (
+                              <label className="flex flex-wrap items-center gap-1.5">
+                                ย้ายไฟล์ไปที่
+                                <select
+                                  value={removing.moveTo}
+                                  onChange={(e) => setRemoving({ ...removing, moveTo: e.target.value })}
+                                  className="border border-slate-300 rounded px-1.5 py-0.5 text-xs text-slate-900 bg-white max-w-[16rem]"
+                                >
+                                  <option value="">ไม่ย้าย — ทิ้งไฟล์นี้</option>
+                                  {units
+                                    .filter((o) => o.unitName !== u.unitName && !o.fileUrl && o.sendStatus !== "sent")
+                                    .map((o) => (
+                                      <option key={o.id} value={o.unitName}>
+                                        {o.unitName}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                            )}
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={confirmRemove}
+                                disabled={busyUnit === u.unitName}
+                                className="px-2 py-1 rounded bg-red-600 text-white disabled:opacity-40"
+                              >
+                                ยืนยันลบ
+                              </button>
+                              <button type="button" onClick={() => setRemoving(null)} className="text-slate-600 hover:underline">
+                                ยกเลิก
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2">
                         {u.fileUrl ? (
@@ -1202,6 +1287,17 @@ export default function DeductionRoundsPanel() {
                             className="text-slate-400 hover:underline disabled:opacity-40"
                           >
                             รีเซ็ต
+                          </button>
+                        )}
+                        {u.sendStatus !== "sent" && (
+                          <button
+                            type="button"
+                            onClick={() => startRemove(u)}
+                            disabled={busyUnit === u.unitName}
+                            aria-label={`ลบหน่วยงาน ${u.unitName}`}
+                            className="text-red-500 hover:underline disabled:opacity-40"
+                          >
+                            ลบ
                           </button>
                         )}
                       </td>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aliasKey,
+  dropShortMonths,
   filesForPeriod,
   isDeductionWorkbook,
   notForUnits,
@@ -203,5 +204,22 @@ describe("a recipient named after a unit, in another unit's folder", () => {
     // A choice made for it before still holds.
     const remembered = new Map([[aliasKey("รายการหัก เทศบาลเมืองเลย เดือน ธันวาคม 2569.xlsx"), "อบจ"]]);
     expect(matchFolderFile("x/1269/รายการหัก เทศบาลเมืองเลย เดือน มกราคม 2570.xlsx", u, remembered)).toMatchObject({ unitName: "อบจ", via: "remembered" });
+  });
+});
+
+describe("short month names", () => {
+  it("drops ธค, พ.ย. and the like from a suggested unit name", () => {
+    expect(suggestUnitName("รายการหัก ร.ร.พรเจริญวิทยา ธค 2569.xlsx")).toBe("ร.ร.พรเจริญวิทยา");
+    expect(suggestUnitName("รายการหัก ร.ร.พรเจริญวิทยา พ.ย.69.xlsx")).toBe("ร.ร.พรเจริญวิทยา");
+    expect(suggestUnitName("รายการหัก_ร.ร.พรเจริญวิทยา_ธ.ค._2569.xlsx")).toBe("ร.ร.พรเจริญวิทยา");
+  });
+  it("gives one month's file the same key as the next", () => {
+    expect(aliasKey("รายการหัก ร.ร.พรเจริญวิทยา ธค 2569.xlsx")).toBe(aliasKey("รายการหัก ร.ร.พรเจริญวิทยา มค 2570.xlsx"));
+  });
+  it("leaves the same letters inside a word alone", () => {
+    expect(dropShortMonths("สพป นค เขต 1")).toBe("สพป นค เขต 1");
+    expect(dropShortMonths("กองทุนสคร")).toBe("กองทุนสคร");
+    expect(dropShortMonths("ธกส สาขา")).toBe("ธกส สาขา");
+    expect(dropShortMonths("ส.ค.123")).toBe("ส.ค.123");
   });
 });
