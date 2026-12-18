@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DeductionRoundSummary } from "@/lib/types";
-import { DEFAULT_SIGNER, type LetterRowSpec, type LineRef, type RowAmount } from "@/lib/deductionLetter";
+import { DEFAULT_SIGNER, suggestUnits, type LetterRowSpec, type LineRef, type RowAmount } from "@/lib/deductionLetter";
 import { formatAmount } from "@/lib/format";
 
 // หนังสือขอความอนุเคราะห์หักเงิน: the letter to each agency with its month's
@@ -204,6 +204,27 @@ export default function DeductionLettersPanel() {
         return;
       }
       setDraft(null);
+      if (roundId) await load(roundId, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // A unit chosen for one empty row straight from the table, saved at once.
+  const pickUnit = async (l: Letter, row: number, unit: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = l.rows.map((r, i) => (i === row ? { ...r, units: [unit] } : r));
+      const res = await fetch(`/api/deduction-letters/${l.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipient: l.recipient, body: l.body, account: l.account, rows }),
+      });
+      if (!res.ok) {
+        setError((await res.json().catch(() => ({}))).error ?? "บันทึกไม่สำเร็จ");
+        return;
+      }
       if (roundId) await load(roundId, true);
     } finally {
       setBusy(false);
@@ -499,7 +520,18 @@ export default function DeductionLettersPanel() {
           <table className="w-full text-sm min-w-[900px]">
             <thead className="bg-slate-100 text-slate-600 text-left">
               <tr>
-                <th className="px-3 py-2 w-8"></th>
+                <th className="px-3 py-2 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="เลือกทั้งหมด"
+                    title="เลือก / ไม่เลือกทั้งหมด"
+                    checked={left.size === 0}
+                    ref={(el) => {
+                      if (el) el.indeterminate = left.size > 0 && left.size < letters.length;
+                    }}
+                    onChange={() => setLeft(left.size === 0 ? new Set(letters.map((l) => l.id)) : new Set())}
+                  />
+                </th>
                 <th className="px-3 py-2">ที่</th>
                 <th className="px-3 py-2">เรียน</th>
                 <th className="px-3 py-2">ยอดแต่ละแถว</th>
@@ -556,7 +588,33 @@ export default function DeductionLettersPanel() {
                           {a.units.length + a.lines.length > 0 && (
                             <span className="text-xs text-slate-400">{[...a.units, ...a.lines.map(lineName)].join(" + ")}</span>
                           )}
-                          {a.problem && <span className="text-xs text-amber-700">{a.problem}</span>}
+                          {a.units.length + a.lines.length === 0 && data ? (
+                            <select
+                              value=""
+                              disabled={busy}
+                              aria-label={`เลือกหน่วยงาน ${l.recipient}${a.label ? ` ${a.label}` : ""}`}
+                              onChange={(e) => e.target.value && pickUnit(l, i, e.target.value)}
+                              className={`${input} max-w-[16rem] border-amber-400`}
+                            >
+                              <option value="">เลือกหน่วยงาน…</option>
+                              <optgroup label="ชื่อใกล้เคียง">
+                                {suggestUnits(l.recipient, a.label, data.units).map((u) => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="ทั้งหมด">
+                                {data.units.map((u) => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            </select>
+                          ) : (
+                            a.problem && <span className="text-xs text-amber-700">{a.problem}</span>
+                          )}
                         </div>
                       ))}
                     </td>
