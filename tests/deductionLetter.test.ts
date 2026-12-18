@@ -6,7 +6,7 @@ import {
   accountProblem,
   checkLetterInput,
   defaultLetterDate,
-  guessUnits,
+  guessSources,
   makeLetters,
   rowAmounts,
   thaiDate,
@@ -17,22 +17,29 @@ import { apiAccess } from "../lib/permissions";
 
 describe("rowAmounts", () => {
   const files = [
-    { unitName: "หน่วย ก", amount: 1000 },
-    { unitName: "หน่วย ข", amount: 250.5 },
-    { unitName: "รวม ค", amount: 900 },
-    { unitName: "ยังไม่มีไฟล์", amount: null },
+    { unitName: "หน่วย ก", amount: 1000, summary: [] },
+    { unitName: "หน่วย ข", amount: 250.5, summary: [] },
+    {
+      unitName: "รวม ค",
+      amount: 900,
+      summary: [
+        { label: "ข้าราชการ", key: "ข้าราชการ", amounts: [700] },
+        { label: "บำนาญ เขต 9", key: "บำนาญเขต9", amounts: [5, 200] },
+      ],
+    },
+    { unitName: "ยังไม่มีไฟล์", amount: null, summary: [] },
   ];
   it("adds up each row's units", () => {
-    const r = rowAmounts({ rows: [{ label: "ข้าราชการ", units: ["หน่วย ก", "หน่วย ข"] }] }, files);
+    const r = rowAmounts({ rows: [{ label: "ข้าราชการ", units: ["หน่วย ก", "หน่วย ข"], lines: [] }] }, files);
     expect(r[0]).toMatchObject({ amount: 1250.5, problem: null });
   });
   it("says why a row has no amount", () => {
     const r = rowAmounts(
       {
         rows: [
-          { label: "a", units: [] },
-          { label: "b", units: ["ไม่มีในรอบ"] },
-          { label: "c", units: ["ยังไม่มีไฟล์"] },
+          { label: "a", units: [], lines: [] },
+          { label: "b", units: ["ไม่มีในรอบ"], lines: [] },
+          { label: "c", units: ["ยังไม่มีไฟล์"], lines: [] },
         ],
       },
       files
@@ -42,31 +49,74 @@ describe("rowAmounts", () => {
     expect(r[1].problem).toMatch(/ไม่มี "ไม่มีในรอบ"/);
     expect(r[2].problem).toMatch(/ยังไม่มีไฟล์/);
   });
+  it("takes a row from a line of a file's สรุป page", () => {
+    const r = rowAmounts(
+      {
+        rows: [
+          { label: "ข้าราชการ", units: [], lines: [{ unit: "รวม ค", key: "ข้าราชการ", label: "ข้าราชการ", col: 0 }] },
+          { label: "บำนาญ", units: ["หน่วย ข"], lines: [{ unit: "รวม ค", key: "บำนาญเขต9", label: "บำนาญ เขต 9", col: 1 }] },
+          { label: "x", units: [], lines: [{ unit: "รวม ค", key: "ไม่มี", label: "ไม่มี", col: 0 }] },
+        ],
+      },
+      files
+    );
+    expect(r.map((x) => x.amount)).toEqual([700, 450.5, null]);
+    expect(r[2].problem).toMatch(/ไม่พบบรรทัด "ไม่มี" ในชีทสรุป/);
+  });
   it("leaves rows that share one file for staff to split", () => {
-    const r = rowAmounts({ rows: [{ label: "ข้าราชการ", units: ["รวม ค"] }, { label: "บำนาญ", units: ["รวม ค"] }] }, files);
+    const r = rowAmounts({ rows: [{ label: "ข้าราชการ", units: ["รวม ค"], lines: [] }, { label: "บำนาญ", units: ["รวม ค"], lines: [] }] }, files);
     expect(r.every((x) => x.amount === null && /ใส่ยอดแยก/.test(x.problem ?? ""))).toBe(true);
   });
 });
 
-describe("guessUnits", () => {
+describe("guessSources", () => {
   const files = [
-    { unitName: "เขต ก", amount: 100.25 },
-    { unitName: "บำนาญ ก", amount: 50 },
-    { unitName: "รร ข", amount: 300 },
-    { unitName: "สอง 1", amount: 70 },
-    { unitName: "สอง 2", amount: 70 },
+    { unitName: "เขต ก", amount: 100.25, summary: [] },
+    { unitName: "บำนาญ ก", amount: 50, summary: [] },
+    { unitName: "รร ข", amount: 300, summary: [] },
+    { unitName: "สอง 1", amount: 70, summary: [] },
+    { unitName: "สอง 2", amount: 70, summary: [] },
+    {
+      unitName: "เขตหลัก",
+      amount: 12345,
+      summary: [
+        { label: "ข้าราชการ", key: "ข้าราชการ", amounts: [1, 1000, 30, 1030] },
+        { label: "ลูกจ้าง", key: "ลูกจ้าง", amounts: [2, 20.5] },
+        { label: "บำนาญ เขต 9", key: "บำนาญเขต9", amounts: [3000] },
+        { label: "รวม", key: "รวม", amounts: [4020.5] },
+      ],
+    },
   ];
-  it("matches each row by its amount", () => {
-    expect(guessUnits([{ label: "ข้าราชการ", amount: 100.25 }, { label: "บำนาญ", amount: 50 }], files)).toEqual([["เขต ก"], ["บำนาญ ก"]]);
+  const units = (u: string[]) => ({ units: u, lines: [] });
+  it("matches each row by its file's amount", () => {
+    expect(guessSources([{ label: "ข้าราชการ", amount: 100.25 }, { label: "บำนาญ", amount: 50 }], files)).toEqual([units(["เขต ก"]), units(["บำนาญ ก"])]);
+  });
+  it("matches rows to lines of a main unit's สรุป page", () => {
+    expect(
+      guessSources(
+        [
+          { label: "ข้าราชการ", amount: 1000 },
+          { label: "ลูกจ้าง", amount: 20.5 },
+          { label: "บำนาญ เขต 9", amount: 3000 },
+        ],
+        files
+      )
+    ).toEqual([
+      { units: [], lines: [{ unit: "เขตหลัก", key: "ข้าราชการ", label: "ข้าราชการ", col: 1 }] },
+      { units: [], lines: [{ unit: "เขตหลัก", key: "ลูกจ้าง", label: "ลูกจ้าง", col: 1 }] },
+      { units: [], lines: [{ unit: "เขตหลัก", key: "บำนาญเขต9", label: "บำนาญ เขต 9", col: 0 }] },
+    ]);
   });
   it("matches a letter whose rows are one file by its total", () => {
-    expect(guessUnits([{ label: "ข้าราชการ", amount: 200 }, { label: "บำนาญ", amount: 100 }], files)).toEqual([["รร ข"], ["รร ข"]]);
+    expect(guessSources([{ label: "ข้าราชการ", amount: 200 }, { label: "บำนาญ", amount: 100 }], files)).toEqual([units(["รร ข"]), units(["รร ข"])]);
   });
-  it("does not guess between two files of the same amount, or reuse one", () => {
-    expect(guessUnits([{ label: "", amount: 70 }], files)).toEqual([[]]);
+  it("does not guess between two places of the same amount, or reuse one", () => {
+    expect(guessSources([{ label: "", amount: 70 }], files)).toEqual([units([])]);
     const taken = new Set<string>();
-    expect(guessUnits([{ label: "", amount: 300 }], files, taken)).toEqual([["รร ข"]]);
-    expect(guessUnits([{ label: "", amount: 300 }], files, taken)).toEqual([[]]);
+    expect(guessSources([{ label: "", amount: 300 }], files, taken)).toEqual([units(["รร ข"])]);
+    expect(guessSources([{ label: "", amount: 300 }], files, taken)).toEqual([units([])]);
+    expect(guessSources([{ label: "", amount: 20.5 }], files, taken)[0].lines).toHaveLength(1);
+    expect(guessSources([{ label: "", amount: 20.5 }], files, taken)[0].lines).toHaveLength(0);
   });
 });
 
@@ -108,9 +158,9 @@ describe("makeLetters", () => {
 });
 
 it("checks a letter from the edit form", () => {
-  expect(checkLetterInput({ recipient: " ก ", body: "ข", account: "413", rows: [{ label: "", units: ["x", "x"] }] })).toEqual({
+  expect(checkLetterInput({ recipient: " ก ", body: "ข", account: "413", rows: [{ label: "", units: ["x", "x"], lines: [] }] })).toEqual({
     ok: true,
-    letter: { recipient: "ก", body: "ข", account: "413", rows: [{ label: "", units: ["x"] }] },
+    letter: { recipient: "ก", body: "ข", account: "413", rows: [{ label: "", units: ["x"], lines: [] }] },
   });
   expect(checkLetterInput({ recipient: "", body: "ข", account: "413", rows: [{}] }).ok).toBe(false);
   expect(checkLetterInput({ recipient: "ก", body: "ข", account: "413", rows: [] }).ok).toBe(false);
@@ -120,7 +170,8 @@ it("checks a letter from the edit form", () => {
 it("knows the cooperative's accounts", () => {
   expect(accountProblem("413-1-00127-6")).toBeNull();
   expect(accountProblem("447-0-32262-8 สาขาบึงกาฬ")).toBeNull();
-  expect(accountProblem("477-0-32262-8")).toMatch(/ไม่ใช่บัญชีของสหกรณ์/);
+  expect(accountProblem("477-0-32262-8")).toBeNull();
+  expect(accountProblem("123-4-56789-0")).toMatch(/ไม่ใช่บัญชีของสหกรณ์/);
 });
 
 it("writes Thai dates", () => {
@@ -258,4 +309,60 @@ it("lets the deductions tab use the letters, and a viewer download them", () => 
   expect(apiAccess(viewer, "POST", "/api/deduction-rounds/r1/letters")).toEqual({ ok: true });
   expect(apiAccess(viewer, "PUT", "/api/deduction-letters/x").ok).toBe(false);
   expect(apiAccess(viewer, "POST", "/api/deduction-letters/import").ok).toBe(false);
+});
+
+describe("summaryLines", () => {
+  it("reads each labelled line of a สรุป page, whatever its columns", async () => {
+    const { summaryLines } = await import("../lib/summarySheet");
+    const lines = summaryLines([
+      ["สรุปรายการหัก เดือน ธันวาคม 2569"],
+      ["ที่", "หน่วย", "ยอดเงิน"],
+      [1, "กลุ่ม ก", 1000.255],
+      [2, "กลุ่ม ข", "2,000.50"],
+      [null, "ลูกจ้าง", { formula: "x" }, 300],
+      [null, "บำนาญ เขต 9", null],
+      [null, "กลุ่ม ก", 5],
+      [null, "รวมทั้งสิ้น", 3305.76],
+    ]);
+    expect(lines).toEqual([
+      { label: "กลุ่ม ก", key: "กลุ่มก", amounts: [1, 1000.26] },
+      { label: "กลุ่ม ข", key: "กลุ่มข", amounts: [2, 2000.5] },
+      { label: "ลูกจ้าง", key: "ลูกจ้าง", amounts: [300] },
+      { label: "กลุ่ม ก (2)", key: "กลุ่มก#2", amounts: [5] },
+      { label: "รวมทั้งสิ้น", key: "รวมทั้งสิ้น", amounts: [3305.76] },
+    ]);
+  });
+  it("keys a line without its month, so next month finds it", async () => {
+    const { lineKey } = await import("../lib/summarySheet");
+    expect(lineKey("ยอดหัก เดือน ธันวาคม 2569")).toBe(lineKey("ยอดหัก เดือน มกราคม 2570"));
+  });
+  it("finds the สรุป page by name", async () => {
+    const { isSummarySheet } = await import("../lib/summarySheet");
+    expect(isSummarySheet("สรุป")).toBe(true);
+    expect(isSummarySheet("สรุปหักไม่ได้")).toBe(false);
+    expect(isSummarySheet("หน่วย")).toBe(false);
+  });
+});
+
+it("reads the สรุป page out of a workbook, not its first page", async () => {
+  const { readNamedSheetRows } = await import("../lib/excelUpload");
+  const { isSummarySheet, summaryLines } = await import("../lib/summarySheet");
+  const wb = new ExcelJS.Workbook();
+  const unit = wb.addWorksheet("หน่วย");
+  unit.addRow(["ที่", "เลขที่", "ชื่อ", "สหกรณ์"]);
+  unit.addRow([1, "11111", "สมมติ หนึ่ง", 100]);
+  const sum = wb.addWorksheet("สรุป");
+  sum.addRow(["สรุปยอด"]);
+  sum.addRow([null, "ข้าราชการ", 100]);
+  sum.addRow([null, "ลูกจ้าง", 20]);
+  sum.getCell("C4").value = { formula: "C2+C3", result: 120 };
+  sum.getCell("B4").value = "รวม";
+  const buf = await wb.xlsx.writeBuffer();
+  const rows = await readNamedSheetRows(new File([buf as ArrayBuffer], "x.xlsx"), isSummarySheet);
+  expect(summaryLines(rows ?? [])).toEqual([
+    { label: "ข้าราชการ", key: "ข้าราชการ", amounts: [100] },
+    { label: "ลูกจ้าง", key: "ลูกจ้าง", amounts: [20] },
+    { label: "รวม", key: "รวม", amounts: [120] },
+  ]);
+  expect(await readNamedSheetRows(new File([buf as ArrayBuffer], "x.xlsx"), (n) => n === "ไม่มี")).toBeNull();
 });

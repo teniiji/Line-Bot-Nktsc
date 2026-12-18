@@ -17,6 +17,12 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
     round: { id: round.id, period: round.period, label: describeDeductionPeriod(round.period) || round.label },
     defaultLetterDate: defaultLetterDate(round.period),
     units: files.map((f) => f.unitName).sort((a, b) => a.localeCompare(b, "th")),
+    // Every line of the round's สรุป pages, to choose a row's source from.
+    lines: files
+      .flatMap((f) =>
+        f.summary.flatMap((l) => l.amounts.map((amount, col) => ({ unit: f.unitName, key: l.key, label: l.label, col, many: l.amounts.length > 1, amount })))
+      )
+      .sort((a, b) => a.unit.localeCompare(b.unit, "th")),
     letters: letters.map((l) => ({ ...l, accountProblem: accountProblem(l.account), amounts: rowAmounts(l, files) })),
   });
 }

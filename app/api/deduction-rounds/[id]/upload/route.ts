@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
-import { readFirstSheetRows } from "@/lib/excelUpload";
+import { readFirstSheetRows, readNamedSheetRows } from "@/lib/excelUpload";
+import { isSummarySheet, summaryLines, type SummaryLine } from "@/lib/summarySheet";
+import type { Prisma } from "@prisma/client";
 import { deductionFileTotal, type DeductionFileTotal } from "@/lib/deductionFileTotal";
 
 export const runtime = "nodejs";
@@ -96,6 +98,14 @@ export async function POST(
   } catch (err) {
     console.warn("[deduction-rounds] could not read total:", err);
   }
+  // Its สรุป page by line, for the month's letters (lib/summarySheet.ts).
+  let summary: SummaryLine[] = [];
+  try {
+    const rows = await readNamedSheetRows(file, isSummarySheet);
+    if (rows) summary = summaryLines(rows);
+  } catch (err) {
+    console.warn("[deduction-rounds] could not read สรุป:", err);
+  }
   const amountRaw = form.get("amount");
   const memberCountRaw = form.get("memberCount");
   const amount =
@@ -113,6 +123,7 @@ export async function POST(
       amount: amount !== null && Number.isFinite(amount) ? amount : null,
       memberCount:
         memberCount !== null && Number.isInteger(memberCount) ? memberCount : null,
+      summary: summary as unknown as Prisma.InputJsonValue,
       // A replacement file has not been sent, whatever the previous one's
       // status was — otherwise a corrected file silently inherits "sent".
       sendStatus: "pending",

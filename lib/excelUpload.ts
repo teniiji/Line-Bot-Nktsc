@@ -152,6 +152,16 @@ export async function readAllSheetRows(file: File): Promise<unknown[][][]> {
   return workbook.worksheets.map((sheet) => sheetRows(sheet));
 }
 
+// The first page whose name passes `test`, read like readFirstSheetRows;
+// null when the workbook has none (or is an HTML table, which has no names).
+export async function readNamedSheetRows(file: File, test: (name: string) => boolean): Promise<unknown[][] | null> {
+  const buffer = await file.arrayBuffer();
+  if (looksLikeHtml(Buffer.from(buffer))) return null;
+  const workbook = await loadWorkbook(buffer);
+  const sheet = workbook.worksheets.find((w) => test(w.name));
+  return sheet ? sheetRows(sheet) : null;
+}
+
 function sheetRows(sheet: ExcelJS.Worksheet): unknown[][] {
   const rows: unknown[][] = [];
   // Read once: ExcelJS works columnCount out by walking every row, so asking

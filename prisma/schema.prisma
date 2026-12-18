@@ -644,6 +644,10 @@ model DeductionUnitFile {
   // a round against the cooperative's own figures before sending anything.
   amount      Float?
   memberCount Int?
+  // The file's สรุป page by line, [{ label, key, amount }]
+  // (lib/summarySheet.ts) — what the month's หนังสือขอความอนุเคราะห์หักเงิน
+  // reads a main unit's rows from. Null until read; [] for a file with none.
+  summary     Json?
   // pending  — no file yet, or file ready but not sent
   // sent     — delivered (see sentVia for the channel)
   // failed   — a send was attempted and the channel rejected it
