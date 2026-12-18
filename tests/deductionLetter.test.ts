@@ -403,3 +403,21 @@ it("reads the สรุป page out of a workbook, not its first page", async ()
   ]);
   expect(await readNamedSheetRows(new File([buf as ArrayBuffer], "x.xlsx"), (n) => n === "ไม่มี")).toBeNull();
 });
+
+describe("suggestUnits", () => {
+  const units = ["ร.ร.ทดสอบวิทยา และบำนาญ", "ทต.บ้านทดสอบ", "วท.เมืองสมมติ", "เทศบาลนครเมืองสมมติ", "สกร.หนองคาย", "สกร.บึงกาฬ", "อบจ.หนองคาย", "วิทยาลัยอาชีว นค", "ตจว1"];
+  it("ranks the unit written short above the rest", async () => {
+    const { suggestUnits } = await import("../lib/deductionLetter");
+    expect(suggestUnits("นายกเทศมนตรีเทศบาลตำบลบ้านทดสอบ", "", units)[0]).toBe("ทต.บ้านทดสอบ");
+    expect(suggestUnits("ผู้อำนวยการวิทยาลัยเทคนิคเมืองสมมติ", "", units)[0]).toBe("วท.เมืองสมมติ");
+    expect(suggestUnits("นายกเทศมนตรีเทศบาลนครเมืองสมมติ", "", units)[0]).toBe("เทศบาลนครเมืองสมมติ");
+    expect(suggestUnits("ผู้อำนวยการสำนักงานส่งเสริมการเรียนรู้ประจำจังหวัดบึงกาฬ", "", units)[0]).toBe("สกร.บึงกาฬ");
+    expect(suggestUnits("นายกองค์การบริหารส่วนจังหวัดหนองคาย", "", units)[0]).toBe("อบจ.หนองคาย");
+    expect(suggestUnits("ผู้อำนวยการวิทยาลัยอาชีวศึกษาหนองคาย", "", units)[0]).toBe("วิทยาลัยอาชีว นค");
+    expect(suggestUnits("ผู้อำนวยการโรงเรียนทดสอบวิทยา", "บำนาญ", units)[0]).toBe("ร.ร.ทดสอบวิทยา และบำนาญ");
+  });
+  it("leaves out names with little in common", async () => {
+    const { suggestUnits } = await import("../lib/deductionLetter");
+    expect(suggestUnits("นายกเทศมนตรีเทศบาลตำบลบ้านทดสอบ", "", units)).not.toContain("ตจว1");
+  });
+});

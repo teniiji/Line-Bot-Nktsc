@@ -302,3 +302,69 @@ export function defaultLetterDate(period: string): string {
   if (!p) return "";
   return `${p.year - 543}-${String(p.month).padStart(2, "0")}-01`;
 }
+
+// ---------------------------------------------------------------------------
+// Suggesting a unit for a letter by name, for the rows the amounts did not
+// match (a letter kept by hand whose figure was a month out of date). Unit
+// names are written short — ร.ร., ทต., สพป. นค — and the letter's เรียน in full
+// with the head's title, so both are spelled out the same way and compared
+// by the pairs of letters they share. Only ranks the choices; staff pick.
+
+const SPELLED: [RegExp, string][] = [
+  [/ร\.?\s?ร\./g, "โรงเรียน"],
+  [/ท\.?\s?ต\./g, "เทศบาลตำบล"],
+  [/ท\.?\s?ม\./g, "เทศบาลเมือง"],
+  [/ทต\b|ทต(?=[ก-๙])/g, "เทศบาลตำบล"],
+  [/อบจ\.?/g, "องค์การบริหารส่วนจังหวัด"],
+  [/วท\.?/g, "วิทยาลัยเทคนิค"],
+  [/วษ\.?|(วิทยาลัย)?อาชีวะ?(?!ศึกษา)/g, "วิทยาลัยอาชีวศึกษา"],
+  [/สพป\.?/g, "สำนักงานเขตพื้นที่การศึกษาประถมศึกษา"],
+  [/สพม\.?/g, "สำนักงานเขตพื้นที่การศึกษามัธยมศึกษา"],
+  [/ศธจ\.?/g, "ศึกษาธิการจังหวัด"],
+  [/สกร\.?/g, "สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัด"],
+  [/ศกศ\.?|ศูนย์ฯ/g, "ศูนย์การศึกษาพิเศษ"],
+  [/\bนค\.?|(?<=[\s.])นค(?=[\s.]|$)/g, "หนองคาย"],
+  [/\bบก\.?(?=[\s.]|$)|(?<=[\s.])บก(?=[\s.]|$)/g, "บึงกาฬ"],
+];
+const TITLES = /^(ผู้อำนวยการ|นายกเทศมนตรี|นายก|ผู้ว่าราชการจังหวัด)/;
+
+export function spellName(name: string): string {
+  let s = name.replace(/\s+/g, " ").trim();
+  for (const [re, full] of SPELLED) s = s.replace(re, full);
+  return s.replace(TITLES, "").replace(/จังหวัด|ประจำ/g, "").replace(/[\s.()\-_,]/g, "");
+}
+
+function pairs(s: string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (let i = 0; i < s.length - 1; i++) {
+    const p = s.slice(i, i + 2);
+    m.set(p, (m.get(p) ?? 0) + 1);
+  }
+  return m;
+}
+
+// 0–1: how much of the two names' letter pairs they share (Dice).
+export function nameScore(a: string, b: string): number {
+  const x = pairs(spellName(a));
+  const y = pairs(spellName(b));
+  let shared = 0;
+  let total = 0;
+  for (const [p, n] of x) {
+    shared += Math.min(n, y.get(p) ?? 0);
+    total += n;
+  }
+  for (const n of y.values()) total += n;
+  return total === 0 ? 0 : (2 * shared) / total;
+}
+
+// The units most like a letter's เรียน (and the row's label, which names
+// บำนาญ or ลูกจ้าง where the letter has several), best first.
+export function suggestUnits(recipient: string, rowLabel: string, units: string[], limit = 6): string[] {
+  const wanted = `${recipient} ${rowLabel}`;
+  return units
+    .map((u) => ({ u, s: nameScore(wanted, u) }))
+    .filter((x) => x.s > 0.2)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, limit)
+    .map((x) => x.u);
+}
