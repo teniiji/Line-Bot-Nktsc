@@ -1381,6 +1381,10 @@ model StaffUser {
   role        String    @default("staff")
   // May open Pinora items marked มีข้อมูลสมาชิก (admins always may).
   pinoraMemberData Boolean @default(false)
+  // Which dashboard tabs they may see or edit: { "daily": "edit",
+  // "coverage": "view" } — a tab left out is hidden. Null: every tab,
+  // editable (as before this existed). Admins ignore it. lib/permissions.ts
+  permissions Json?
   // "pending" | "active" | "disabled"
   status      String    @default("pending")
   approvedBy  String?

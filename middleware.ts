@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkBasicAuth } from "@/lib/basicAuth";
 import { basicAuthEnabled, lineLoginEnabled, SHARED_ACCOUNT_NAME } from "@/lib/authConfig";
 import { ACTOR_HEADERS, SESSION_COOKIE, verifySession } from "@/lib/staffSession";
+import { apiAccess, decodePermissions } from "@/lib/permissions";
 
 // Who may use the staff dashboard and its APIs: a member of staff signed in
 // with LINE Login (a session cookie, lib/staffSession.ts), or — until it is
@@ -29,6 +30,7 @@ interface Actor {
   id: string | null;
   name: string;
   role: "staff" | "admin";
+  perms?: string;
 }
 
 export async function middleware(request: NextRequest) {
@@ -55,6 +57,7 @@ export async function middleware(request: NextRequest) {
       headers.set(ACTOR_HEADERS.name, encodeURIComponent(actor.name));
       headers.set(ACTOR_HEADERS.role, actor.role);
       headers.set(ACTOR_HEADERS.request, `${request.method} ${request.nextUrl.pathname}`);
+      if (actor.perms !== undefined) headers.set(ACTOR_HEADERS.perms, actor.perms);
     }
     return NextResponse.next({ request: { headers } });
   };
@@ -66,7 +69,22 @@ export async function middleware(request: NextRequest) {
 
   if (lineLogin) {
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET);
-    if (session) return pass({ kind: "staff", id: session.sid, name: session.name, role: session.role });
+    if (session) {
+      // The tabs an admin set for this member of staff (lib/permissions.ts):
+      // their API calls outside those tabs, or writes to a tab they may only
+      // view, are refused here. Admins may do everything.
+      if (session.role === "staff" && path.startsWith("/api/")) {
+        const access = apiAccess(decodePermissions(session.perms), request.method, path);
+        if (!access.ok) return NextResponse.json({ error: access.error }, { status: 403 });
+      }
+      return pass({
+        kind: "staff",
+        id: session.sid,
+        name: session.name,
+        role: session.role,
+        ...(session.role === "staff" && session.perms !== undefined ? { perms: session.perms } : {}),
+      });
+    }
   }
 
   if (basicAuth && checkBasicAuth(request.headers.get("authorization") ?? "", process.env.DASHBOARD_USER!, process.env.DASHBOARD_PASSWORD!)) {

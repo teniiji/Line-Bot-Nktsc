@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useState } from "react";
 import { Expense, ExpenseSummary } from "@/lib/types";
 import { formatAmount } from "@/lib/format";
 import { downloadExpensesCsv } from "@/lib/csv";
@@ -44,6 +44,9 @@ import LoanSchedulePanel from "@/components/LoanSchedulePanel";
 import CoveragePanel from "@/components/CoveragePanel";
 import EnrollmentPanel from "@/components/EnrollmentPanel";
 import PinoraPanel from "@/components/PinoraPanel";
+import { ACCESS_LABEL, PERMISSION_TABS, tabLevel, type Permissions } from "@/lib/permissions";
+
+const PERMISSION_TAB_IDS = PERMISSION_TABS.map((t) => t.id);
 
 const PAGE_SIZE = 10;
 const EXPORT_PAGE_SIZE = 100;
@@ -96,8 +99,44 @@ function useTabBadges() {
   return { transactionsBadge, serviceRequestsBadge };
 }
 
+// The tabs this session may use (set per member of staff by an admin, see
+// lib/permissions.ts): undefined until known, null for every tab.
+function usePermissions() {
+  const [state, setState] = useState<{ permissions: Permissions | null; changed: boolean } | undefined>(undefined);
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => setState({ permissions: me?.permissions ?? null, changed: !!me?.permissionsChanged }))
+      .catch(() => setState({ permissions: null, changed: false }));
+  }, []);
+  return state;
+}
+
 export default function Dashboard() {
   const { transactionsBadge, serviceRequestsBadge } = useTabBadges();
+  const access = usePermissions();
+  const permissions = access?.permissions ?? null;
+  // Tabs hidden from this person are left out; those they may only view say
+  // so above their content (the server refuses their saves either way).
+  const allowedTabs = <T extends { id: string; content: ReactNode }>(tabs: T[]): T[] =>
+    tabs
+      .filter((t) => tabLevel(permissions, t.id) !== "none")
+      .map((t) =>
+        tabLevel(permissions, t.id) === "view"
+          ? {
+              ...t,
+              content: (
+                <div className="space-y-4">
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+                    {ACCESS_LABEL.view} — หน้านี้ดูได้ แต่บันทึกหรือแก้ไขไม่ได้ ขอสิทธิ์แก้ไขจากผู้ดูแลระบบ
+                  </div>
+                  {t.content}
+                </div>
+              ),
+            }
+          : t
+      );
+  const canSee = (tab: string) => tabLevel(permissions, tab) !== "none";
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -157,6 +196,11 @@ export default function Dashboard() {
       ),
       fetch(`/api/expenses/summary?${buildParams(undefined, { includeDate: false }).toString()}`),
     ]);
+    // Refused when this person may not see ธุรกรรม (lib/permissions.ts).
+    if (!listRes.ok || !summaryRes.ok) {
+      setLoading(false);
+      return;
+    }
     const listData = await listRes.json();
     const summaryData = await summaryRes.json();
     setExpenses(listData.data);
@@ -168,10 +212,11 @@ export default function Dashboard() {
     if (page > totalPages) setPage(totalPages);
   }, [buildParams, page]);
 
+  const seesTransactions = access !== undefined && canSee("transactions");
   useEffect(() => {
-    fetchExpenses();
+    if (seesTransactions) fetchExpenses();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchExpenses]);
+  }, [fetchExpenses, seesTransactions]);
 
   useEffect(() => {
     setPage(1);
@@ -307,12 +352,25 @@ export default function Dashboard() {
         </div>
       )}
 
+      {access?.changed && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+          ผู้ดูแลระบบเปลี่ยนสิทธิ์การใช้หน้าจอของคุณแล้ว — ออกจากระบบแล้วเข้าใหม่เพื่อใช้สิทธิ์ใหม่
+        </div>
+      )}
+
+      {access === undefined ? (
+        <p className="text-sm text-slate-500">กำลังโหลด…</p>
+      ) : !PERMISSION_TAB_IDS.some(canSee) ? (
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-6 text-center text-slate-600">
+          ยังไม่ได้รับสิทธิ์ใช้หน้าใด — ติดต่อผู้ดูแลระบบให้กำหนดสิทธิ์
+        </div>
+      ) : (
       <Tabs
         // The day's money first — it is what staff open the dashboard to work
         // through — then the transactions it becomes, then the round it feeds.
-        defaultTab="daily"
+        defaultTab={canSee("daily") ? "daily" : undefined}
         groups={TAB_GROUPS}
-        tabs={[
+        tabs={allowedTabs([
           {
             id: "daily",
             label: "เงินเข้าประจำวัน",
@@ -521,8 +579,9 @@ export default function Dashboard() {
             group: "bot",
             content: <BotConversationsPanel />,
           },
-        ]}
+        ])}
       />
+      )}
 
       <ConfirmDialog
         open={pendingDelete !== null}

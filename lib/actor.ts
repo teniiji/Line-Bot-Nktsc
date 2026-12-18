@@ -11,6 +11,8 @@ export interface RequestActor {
   role: "staff" | "admin";
   // "POST /api/member-bank-accounts"
   request: string | null;
+  // The tabs the session allows (lib/permissions.ts encoded); null: all.
+  perms: string | null;
 }
 
 interface HeaderSource {
@@ -32,6 +34,7 @@ export function actorFromHeaders(h: HeaderSource): RequestActor | null {
     name: name || "ไม่ทราบชื่อ",
     role: h.get(ACTOR_HEADERS.role) === "admin" ? "admin" : "staff",
     request: h.get(ACTOR_HEADERS.request),
+    perms: h.get(ACTOR_HEADERS.perms),
   };
 }
 
