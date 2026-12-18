@@ -7,7 +7,7 @@ import type { ImportedRow } from "./deductionLetter";
 // kept by hand, saved as .docx — into letters: who each is to, its
 // paragraph, its account and the rows of its table with their amounts (the
 // amounts only to match rows to the round's units, lib/deductionLetter.ts
-// guessUnits; they are not kept).
+// guessSources; they are not kept).
 //
 // Each letter starts at its "ที่ 4010 / 2569" line. Its table is an Excel
 // sheet embedded in the page: a part of its own in the .docx (an .xlsx, or

@@ -15,6 +15,7 @@
 
 import { parseDeductionPeriod } from "./deductionPeriod";
 import { thaiBahtText } from "./thaiBahtText";
+import type { SummaryLine } from "./summarySheet";
 
 export const LETTER_SUBJECT = "ขอความอนุเคราะห์หักเงินงวดรายเดือนของข้าราชการในสังกัดที่เป็นสมาชิกสหกรณ์";
 export const COOP_ACCOUNT_NAME = "สหกรณ์ออมทรัพย์ครูหนองคาย จำกัด";
@@ -31,11 +32,24 @@ const THAI_MONTHS = [
   "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
 ];
 
+// A line of a unit's สรุป page (lib/summarySheet.ts), found again each month
+// by its key.
+export interface LineRef {
+  unit: string;
+  key: string;
+  label: string;
+  // Which of the line's numbers (0 = first).
+  col: number;
+}
+
 export interface LetterRowSpec {
   // "ข้าราชการ", "บำนาญ เขต 1"; empty for a letter with one amount.
   label: string;
-  // The round's units whose files add up to this row.
+  // The round's units whose files' totals add up to this row…
   units: string[];
+  // …and lines of units' สรุป pages that do: a main unit's one file holds
+  // ข้าราชการ, ลูกจ้าง and บำนาญ on separate lines there.
+  lines: LineRef[];
 }
 
 export interface LetterSpec {
@@ -56,6 +70,17 @@ export function parseRows(value: unknown): LetterRowSpec[] {
     .map((r) => ({
       label: clean(r.label),
       units: Array.isArray(r.units) ? Array.from(new Set(r.units.map(clean).filter(Boolean))) : [],
+      lines: Array.isArray(r.lines)
+        ? (r.lines as Record<string, unknown>[])
+            .filter((l) => l && typeof l === "object")
+            .map((l) => ({
+              unit: clean(l.unit),
+              key: typeof l.key === "string" ? l.key : "",
+              label: clean(l.label),
+              col: typeof l.col === "number" && Number.isInteger(l.col) && l.col >= 0 ? l.col : 0,
+            }))
+            .filter((l, i, all) => l.unit && l.key && all.findIndex((x) => x.unit === l.unit && x.key === l.key && x.col === l.col) === i)
+        : [],
     }));
 }
 
@@ -78,10 +103,11 @@ export function checkLetterInput(
   return { ok: true, letter: { recipient, body, account, rows } };
 }
 
-// The cooperative's two accounts at กรุงไทย. December's hand-kept file had
-// three letters asking for 477-0-32262-8; an account not one of these is
-// shown to staff before anything is printed.
-export const KNOWN_ACCOUNTS = ["413-1-00127-6", "447-0-32262-8"];
+// The cooperative's accounts at กรุงไทย: หนองคาย 413, and สาขาบึงกาฬ, which the
+// letters write as 447- and as 477- (both are the cooperative's, staff
+// confirmed). An account not one of these is shown to staff before anything
+// is printed.
+export const KNOWN_ACCOUNTS = ["413-1-00127-6", "447-0-32262-8", "477-0-32262-8"];
 export function accountProblem(account: string): string | null {
   return KNOWN_ACCOUNTS.some((a) => account.replace(/\s+/g, " ").startsWith(a))
     ? null
@@ -94,6 +120,8 @@ export function accountProblem(account: string): string | null {
 export interface RoundFile {
   unitName: string;
   amount: number | null;
+  // Its สรุป page by line; empty with none.
+  summary: SummaryLine[];
 }
 
 export interface RowAmount extends LetterRowSpec {
@@ -104,23 +132,34 @@ export interface RowAmount extends LetterRowSpec {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-// Each row's amount: the sum of its units' files in this round. A unit's
-// file that two rows of one letter share (one file holding ข้าราชการ and
-// บำนาญ together) cannot be split here, so those rows are left for staff,
-// with the file's total to check their figures against.
+const money = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2 });
+
+// Each row's amount: the sum of its units' files and its สรุป lines in this
+// round. A unit's file total that two rows of one letter share (one file
+// holding ข้าราชการ and บำนาญ together, with no สรุป page to split it) cannot
+// be split here, so those rows are left for staff, with the file's total to
+// check their figures against.
 export function rowAmounts(letter: Pick<LetterSpec, "rows">, files: RoundFile[]): RowAmount[] {
   const byName = new Map(files.map((f) => [f.unitName, f]));
   const uses = new Map<string, number>();
   for (const r of letter.rows) for (const u of r.units) uses.set(u, (uses.get(u) ?? 0) + 1);
   return letter.rows.map((r) => {
-    if (r.units.length === 0) return { ...r, amount: null, problem: "ยังไม่ได้เลือกหน่วยงาน" };
+    if (r.units.length === 0 && r.lines.length === 0) return { ...r, amount: null, problem: "ยังไม่ได้เลือกหน่วยงาน" };
     let sum = 0;
+    for (const l of r.lines) {
+      const f = byName.get(l.unit);
+      if (!f) return { ...r, amount: null, problem: `ไม่มี "${l.unit}" ในรอบนี้` };
+      if (f.amount === null && f.summary.length === 0) return { ...r, amount: null, problem: `"${l.unit}" ยังไม่มีไฟล์` };
+      const value = f.summary.find((x) => x.key === l.key)?.amounts[l.col];
+      if (value === undefined) return { ...r, amount: null, problem: `ไม่พบบรรทัด "${l.label}" ในชีทสรุปของ "${l.unit}"` };
+      sum += value;
+    }
     for (const u of r.units) {
       const f = byName.get(u);
       if (!f) return { ...r, amount: null, problem: `ไม่มี "${u}" ในรอบนี้` };
       if (f.amount === null) return { ...r, amount: null, problem: `"${u}" ยังไม่มีไฟล์หรือยอด` };
       if ((uses.get(u) ?? 0) > 1) {
-        return { ...r, amount: null, problem: `ยอดอยู่รวมในไฟล์ "${u}" (${f.amount.toLocaleString("th-TH", { minimumFractionDigits: 2 })}) — ใส่ยอดแยกแถวนี้เอง` };
+        return { ...r, amount: null, problem: `ยอดอยู่รวมในไฟล์ "${u}" (${money(f.amount)}) — ใส่ยอดแยกแถวนี้เอง หรือเลือกบรรทัดในชีทสรุป` };
       }
       sum += f.amount;
     }
@@ -129,36 +168,62 @@ export function rowAmounts(letter: Pick<LetterSpec, "rows">, files: RoundFile[])
 }
 
 // ---------------------------------------------------------------------------
-// Matching a letter brought in from last month's Word file to the units of
+// Matching a letter brought in from last month's Word file to the files of
 // that month's round, by amount: a row whose figure is exactly one unit's
-// file total is that unit's; a letter whose rows are not, but whose total
-// is, is one file holding all its rows.
+// file total is that unit's; else exactly one line of a unit's สรุป page;
+// a letter whose rows are neither, but whose total is one file's, is that
+// file holding all its rows. Amounts two places share are not guessed.
 
 export interface ImportedRow {
   label: string;
   amount: number | null;
 }
 
-export function guessUnits(rows: ImportedRow[], files: RoundFile[], taken: Set<string> = new Set()): string[][] {
+export interface RowSources {
+  units: string[];
+  lines: LineRef[];
+}
+
+export function guessSources(rows: ImportedRow[], files: RoundFile[], taken: Set<string> = new Set()): RowSources[] {
   const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
-  const only = (amount: number | null) => {
-    if (amount === null || amount <= 0) return null;
+  const usable = (amount: number | null): amount is number => amount !== null && amount > 0;
+  const fileFor = (amount: number | null) => {
+    if (!usable(amount)) return null;
     const hits = files.filter((f) => f.amount !== null && same(f.amount, amount) && !taken.has(f.unitName));
     return hits.length === 1 ? hits[0].unitName : null;
   };
-  const each = rows.map((r) => only(r.amount));
-  if (each.every((u) => u !== null) || rows.length === 1) {
-    each.forEach((u) => u && taken.add(u));
-    return each.map((u) => (u ? [u] : []));
-  }
-  const total = rows.reduce((s, r) => s + (r.amount ?? 0), 0);
-  const whole = only(total);
+  const lineFor = (amount: number | null): LineRef | null => {
+    if (!usable(amount)) return null;
+    const hits = files.flatMap((f) =>
+      f.summary.flatMap((l) =>
+        l.amounts
+          .map((n, col) => ({ n, col }))
+          .filter(({ n, col }) => same(n, amount) && !taken.has(`${f.unitName}\u0000${l.key}\u0000${col}`))
+          .map(({ col }) => ({ unit: f.unitName, key: l.key, label: l.label, col }))
+      )
+    );
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const take = (s: RowSources) => {
+    s.units.forEach((u) => taken.add(u));
+    s.lines.forEach((l) => taken.add(`${l.unit}\u0000${l.key}\u0000${l.col}`));
+    return s;
+  };
+
+  const each: RowSources[] = rows.map((r) => {
+    const unit = fileFor(r.amount);
+    if (unit) return { units: [unit], lines: [] };
+    const line = lineFor(r.amount);
+    return line ? { units: [], lines: [line] } : { units: [], lines: [] };
+  });
+  const found = (s: RowSources) => s.units.length + s.lines.length > 0;
+  if (each.every(found) || rows.length === 1) return each.map(take);
+  const whole = fileFor(rows.reduce((s, r) => s + (r.amount ?? 0), 0));
   if (whole) {
     taken.add(whole);
-    return rows.map(() => [whole]);
+    return rows.map(() => ({ units: [whole], lines: [] }));
   }
-  each.forEach((u) => u && taken.add(u));
-  return each.map((u) => (u ? [u] : []));
+  return each.map(take);
 }
 
 // ---------------------------------------------------------------------------

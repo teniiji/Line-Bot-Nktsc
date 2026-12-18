@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DeductionRoundSummary } from "@/lib/types";
-import { DEFAULT_SIGNER, type LetterRowSpec, type RowAmount } from "@/lib/deductionLetter";
+import { DEFAULT_SIGNER, type LetterRowSpec, type LineRef, type RowAmount } from "@/lib/deductionLetter";
 import { formatAmount } from "@/lib/format";
 
 // หนังสือขอความอนุเคราะห์หักเงิน: the letter to each agency with its month's
@@ -24,6 +24,7 @@ interface LettersData {
   round: { id: string; period: string; label: string };
   defaultLetterDate: string;
   units: string[];
+  lines: (LineRef & { amount: number; many: boolean })[];
   letters: Letter[];
 }
 
@@ -36,6 +37,10 @@ interface Draft {
 }
 
 const PREFS_KEY = "deduction-letters-prefs";
+const OPEN_KEY = "deduction-letters-open";
+const EMPTY_ROW: LetterRowSpec = { label: "", units: [], lines: [] };
+const lineName = (l: Pick<LineRef, "unit" | "label" | "col">) => `${l.unit} › สรุป: ${l.label}${l.col > 0 ? ` (ช่อง ${l.col + 1})` : ""}`;
+const lineId = (l: Pick<LineRef, "unit" | "key" | "col">) => `${l.unit}|${l.key}|${l.col}`;
 const input = "border border-slate-300 rounded px-2 py-1 text-sm";
 
 function loadPrefs(): { signerName: string; signerTitle: string; payDay: string } {
@@ -69,8 +74,27 @@ export default function DeductionLettersPanel() {
   const [typed, setTyped] = useState<Record<string, string[]>>({});
   const [left, setLeft] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
+  // Folded away by default: the tab is the round's first, and sixty letters
+  // are a long page to scroll past.
+  const [open, setOpen] = useState(false);
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        localStorage.setItem(OPEN_KEY, o ? "0" : "1");
+      } catch {
+        // remembered for this visit only
+      }
+      return !o;
+    });
 
-  useEffect(() => setPrefs(loadPrefs()), []);
+  useEffect(() => {
+    setPrefs(loadPrefs());
+    try {
+      setOpen(localStorage.getItem(OPEN_KEY) === "1");
+    } catch {
+      // stays folded
+    }
+  }, []);
   const savePrefs = (p: typeof prefs) => {
     setPrefs(p);
     try {
@@ -116,8 +140,8 @@ export default function DeductionLettersPanel() {
     }
   }, []);
   useEffect(() => {
-    if (roundId) load(roundId);
-  }, [roundId, load]);
+    if (roundId && open) load(roundId);
+  }, [roundId, load, open]);
 
   const letters = useMemo(() => data?.letters ?? [], [data]);
   const included = letters.filter((l) => !left.has(l.id));
@@ -244,14 +268,25 @@ export default function DeductionLettersPanel() {
 
   return (
     <section className="bg-white rounded-lg shadow" aria-label="หนังสือแจ้งรายการหัก">
-      <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-start justify-between gap-3">
+      <div className={`px-4 py-3 flex flex-wrap items-start justify-between gap-3 ${open ? "border-b border-slate-100" : ""}`}>
         <div>
-          <h2 className="font-semibold">หนังสือขอความอนุเคราะห์หักเงิน (แจ้งรายการหักประจำเดือน)</h2>
+          <h2 className="font-semibold">
+            <button type="button" onClick={toggle} aria-expanded={open} className="flex items-center gap-2 text-left hover:text-blue-700">
+              <span aria-hidden className={`inline-block text-slate-500 transition-transform ${open ? "rotate-90" : ""}`}>
+                ▶
+              </span>
+              หนังสือขอความอนุเคราะห์หักเงิน (แจ้งรายการหักประจำเดือน)
+              {data && !open && <span className="text-xs font-normal text-slate-500">· {data.letters.length} ฉบับ</span>}
+            </button>
+          </h2>
+          {open && (
           <p className="text-xs text-slate-500 mt-1 max-w-3xl">
             ยอดแต่ละแถวดึงจากไฟล์รายการหักของหน่วยงานในรอบที่เลือก — ตรวจ แก้ หรือพิมพ์ยอดที่ยังไม่มี แล้วดาวน์โหลดเป็นไฟล์ Word ทุกฉบับในไฟล์เดียว
-            ครั้งแรกให้นำเข้าหนังสือเดือนก่อน (ไฟล์ .docx — ถ้าเป็น .doc ให้เปิดใน Word แล้วบันทึกเป็น .docx) พร้อมเลือกรอบของเดือนนั้น ระบบจะจับคู่แถวกับหน่วยงานจากยอดเงินให้
+            ครั้งแรกให้นำเข้าหนังสือเดือนก่อน (ไฟล์ .docx — ถ้าเป็น .doc ให้เปิดใน Word แล้วบันทึกเป็น .docx) พร้อมเลือกรอบของเดือนนั้น ระบบจะจับคู่แถวกับหน่วยงานจากยอดเงินให้ ทั้งยอดรวมของไฟล์ และบรรทัดในชีท &quot;สรุป&quot; ของไฟล์หน่วยงานหลัก (เช่น ข้าราชการ / ลูกจ้าง / บำนาญ ของเขต 1)
           </p>
+          )}
         </div>
+        {open && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-sm px-3 py-1.5 rounded border border-slate-300 hover:bg-slate-50 cursor-pointer">
             นำเข้าหนังสือเดือนก่อน (.docx)
@@ -269,13 +304,17 @@ export default function DeductionLettersPanel() {
           </label>
           <button
             type="button"
-            onClick={() => setDraft({ id: null, recipient: "", body: letters[0]?.body ?? "", account: "413-1-00127-6", rows: [{ label: "", units: [] }] })}
+            onClick={() => setDraft({ id: null, recipient: "", body: letters[0]?.body ?? "", account: "413-1-00127-6", rows: [{ ...EMPTY_ROW }] })}
             className="text-sm px-3 py-1.5 rounded border border-slate-300 hover:bg-slate-50"
           >
             + เพิ่มหนังสือ
           </button>
         </div>
+        )}
       </div>
+
+      {open && (
+      <>
 
       <div className="px-4 py-3 flex flex-wrap items-end gap-3 text-sm border-b border-slate-100">
         <label className="flex flex-col gap-1">
@@ -341,7 +380,7 @@ export default function DeductionLettersPanel() {
             <input value={draft.account} onChange={(e) => setDraft({ ...draft, account: e.target.value })} className={input} />
           </label>
           <div className="space-y-2">
-            <span className="text-xs text-slate-500">แถวในตาราง — แต่ละแถวเลือกหน่วยงานในรอบที่รวมเป็นยอดของแถวนั้น (แถวเดียวไม่ต้องใส่ชื่อแถว)</span>
+            <span className="text-xs text-slate-500">แถวในตาราง — แต่ละแถวเลือกหน่วยงานในรอบ (ใช้ยอดรวมของไฟล์) หรือบรรทัดในชีทสรุปของไฟล์ (เช่น ลูกจ้าง ของเขต 1) ที่รวมเป็นยอดของแถวนั้น (แถวเดียวไม่ต้องใส่ชื่อแถว)</span>
             {draft.rows.map((r, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2 bg-white rounded border border-slate-200 p-2">
                 <input
@@ -384,6 +423,44 @@ export default function DeductionLettersPanel() {
                     e.target.value = "";
                   }}
                 />
+                {r.lines.map((l) => (
+                  <span key={lineId(l)} className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-900 px-2 py-0.5 text-xs">
+                    {lineName(l)}
+                    <button
+                      type="button"
+                      aria-label={`เอา ${lineName(l)} ออก`}
+                      onClick={() =>
+                        setDraft({ ...draft, rows: draft.rows.map((x, j) => (j === i ? { ...x, lines: x.lines.filter((y) => lineId(y) !== lineId(l)) } : x)) })
+                      }
+                      className="text-slate-500 hover:text-red-600"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {(data?.lines.length ?? 0) > 0 && (
+                  <select
+                    value=""
+                    aria-label={`เพิ่มบรรทัดจากชีทสรุป แถวที่ ${i + 1}`}
+                    onChange={(e) => {
+                      const pick = data?.lines.find((l) => lineId(l) === e.target.value);
+                      if (!pick) return;
+                      const ref = { unit: pick.unit, key: pick.key, label: pick.label, col: pick.col };
+                      setDraft({
+                        ...draft,
+                        rows: draft.rows.map((x, j) => (j === i && !x.lines.some((y) => lineId(y) === lineId(ref)) ? { ...x, lines: [...x.lines, ref] } : x)),
+                      });
+                    }}
+                    className={`${input} max-w-xs`}
+                  >
+                    <option value="">+ บรรทัดจากชีทสรุป</option>
+                    {data?.lines.map((l) => (
+                      <option key={lineId(l)} value={lineId(l)}>
+                        {`${l.unit} › สรุป: ${l.label}${l.many ? ` (ช่อง ${l.col + 1})` : ""}`} — {formatAmount(l.amount)}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {draft.rows.length > 1 && (
                   <button type="button" onClick={() => setDraft({ ...draft, rows: draft.rows.filter((_, j) => j !== i) })} className="text-xs text-red-600 hover:underline">
                     ลบแถว
@@ -391,7 +468,7 @@ export default function DeductionLettersPanel() {
                 )}
               </div>
             ))}
-            <button type="button" onClick={() => setDraft({ ...draft, rows: [...draft.rows, { label: "", units: [] }] })} className="text-xs text-blue-700 hover:underline">
+            <button type="button" onClick={() => setDraft({ ...draft, rows: [...draft.rows, { ...EMPTY_ROW }] })} className="text-xs text-blue-700 hover:underline">
               + เพิ่มแถว
             </button>
           </div>
@@ -476,7 +553,9 @@ export default function DeductionLettersPanel() {
                             aria-label={`ยอด ${l.recipient}${a.label ? ` ${a.label}` : ""}`}
                             className={`${input} w-36 text-right num ${values[i] === null ? "border-amber-400 bg-amber-50" : ""}`}
                           />
-                          {a.units.length > 0 && <span className="text-xs text-slate-400">{a.units.join(" + ")}</span>}
+                          {a.units.length + a.lines.length > 0 && (
+                            <span className="text-xs text-slate-400">{[...a.units, ...a.lines.map(lineName)].join(" + ")}</span>
+                          )}
                           {a.problem && <span className="text-xs text-amber-700">{a.problem}</span>}
                         </div>
                       ))}
@@ -485,7 +564,7 @@ export default function DeductionLettersPanel() {
                     <td className="px-3 py-2 text-right">
                       <button
                         type="button"
-                        onClick={() => setDraft({ id: l.id, recipient: l.recipient, body: l.body, account: l.account, rows: l.rows.map((r) => ({ ...r, units: [...r.units] })) })}
+                        onClick={() => setDraft({ id: l.id, recipient: l.recipient, body: l.body, account: l.account, rows: l.rows.map((r) => ({ ...r, units: [...r.units], lines: [...r.lines] })) })}
                         className="text-xs text-slate-600 hover:underline"
                       >
                         แก้ไข
@@ -506,6 +585,8 @@ export default function DeductionLettersPanel() {
             </tfoot>
           </table>
         </div>
+      )}
+      </>
       )}
     </section>
   );

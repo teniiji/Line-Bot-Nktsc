@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { guessUnits, type ImportedRow } from "@/lib/deductionLetter";
+import { guessSources, type ImportedRow } from "@/lib/deductionLetter";
 import { roundFiles } from "@/lib/deductionLetterStore";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,8 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s
 // Last month's letters, as the browser read them from the Word file staff
 // kept by hand (lib/deductionLetterImport.ts), replacing the letters kept
 // here. With the round of that same month, each row is matched to the unit
-// whose file it was made from, by amount (guessUnits); a row that cannot be
+// whose file — or line of a file's สรุป page — it was made from, by amount
+// (guessSources); a row that cannot be
 // is left for staff to choose. body: { letters: ImportedLetter[], roundId? }
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => null)) as { letters?: unknown; roundId?: unknown } | null;
@@ -39,15 +40,15 @@ export async function POST(request: NextRequest) {
   let matched = 0;
   let rowCount = 0;
   const data = letters.map((l, i) => {
-    const units = guessUnits(l.rows, files, taken);
+    const sources = guessSources(l.rows, files, taken);
     rowCount += l.rows.length;
-    matched += units.filter((u) => u.length > 0).length;
+    matched += sources.filter((s) => s.units.length + s.lines.length > 0).length;
     return {
       position: i + 1,
       recipient: l.recipient,
       body: l.body,
       account: l.account || "413-1-00127-6",
-      rows: l.rows.map((r, j) => ({ label: r.label, units: units[j] ?? [] })),
+      rows: l.rows.map((r, j) => ({ label: r.label, units: sources[j]?.units ?? [], lines: sources[j]?.lines ?? [] })),
     };
   });
 
