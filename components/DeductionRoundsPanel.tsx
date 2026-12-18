@@ -118,6 +118,25 @@ export default function DeductionRoundsPanel() {
 
   // 105 units in one table, read once a month by eye. See lib/listSearch.ts.
   const [unitSearch, setUnitSearch] = useState("");
+  // The units table folds away (and stays so on this browser): with sixty-odd
+  // units it pushes the letters and the unit list far down the tab.
+  const [tableOpen, setTableOpen] = useState(true);
+  useEffect(() => {
+    try {
+      setTableOpen(localStorage.getItem("deduction-units-open") !== "0");
+    } catch {
+      // stays open
+    }
+  }, []);
+  const toggleTable = () =>
+    setTableOpen((o) => {
+      try {
+        localStorage.setItem("deduction-units-open", o ? "0" : "1");
+      } catch {
+        // remembered for this visit only
+      }
+      return !o;
+    });
   const [unitFilter, setUnitFilter] = useState<UnitFilter>("all");
 
   const [showNew, setShowNew] = useState(false);
@@ -1055,6 +1074,19 @@ export default function DeductionRoundsPanel() {
 
           {selected && !loadingUnits && units.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 text-sm">
+              <button
+                type="button"
+                onClick={toggleTable}
+                aria-expanded={tableOpen}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 text-xs text-slate-700 hover:bg-slate-50"
+              >
+                <span aria-hidden className={`inline-block transition-transform ${tableOpen ? "rotate-90" : ""}`}>
+                  ▶
+                </span>
+                {tableOpen ? "ย่อตารางหน่วยงาน" : `ขยายตารางหน่วยงาน (${units.length})`}
+              </button>
+              {tableOpen && (
+              <>
               <input
                 type="search"
                 value={unitSearch}
@@ -1094,10 +1126,12 @@ export default function DeductionRoundsPanel() {
                   </button>
                 </span>
               )}
+              </>
+              )}
             </div>
           )}
 
-          {loadingUnits ? (
+          {!tableOpen && !loadingUnits && units.length > 0 ? null : loadingUnits ? (
             <p className="text-slate-500 text-sm py-8 text-center">กำลังโหลด…</p>
           ) : unitsNarrowed && shownUnits.length === 0 ? (
             <p className="text-slate-500 text-sm py-8 text-center">
