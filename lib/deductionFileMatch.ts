@@ -28,12 +28,43 @@ export function matchFileNameToUnit(fileName: string, unitNames: string[]): stri
   // Only trust this when exactly one unit qualifies — with more than one
   // (e.g. one unit's name is a prefix of another's), guessing risks
   // sending someone else's members' data to the wrong unit.
+  const own = normalize(suggestUnitName(fileName));
+  const byOwnName = own ? unitNames.find((u) => normalize(u) === own) : undefined;
+  if (byOwnName) return byOwnName;
+
   const candidates = unitNames.filter((u) => {
     const un = normalize(u);
-    return un.length >= MIN_SUBSTRING_LENGTH && (norm.includes(un) || un.includes(norm));
+    if (un.length < MIN_SUBSTRING_LENGTH) return false;
+    // The file's name holds the unit's and more: "เทศบาลเมืองเลย",
+    // "เทศบาล ต.ชาง" are not the unit เทศบาล but recipients of their own.
+    if (norm.includes(un)) return !own || !holdsMoreThan(own, un);
+    return un.includes(norm);
   });
 
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+// Words that say nothing about which unit: a copy, a fix, a version.
+const NOISE = /แก้ไข|ใหม่|ล่าสุด|ฉบับ|สำเนา|final|copy|v\d+/g;
+
+// Whether a file's own name ("เทศบาลเมืองเลย") names more than the unit
+// ("เทศบาล") — another recipient whose name starts with or contains it.
+export function holdsMoreThan(own: string, unitName: string): boolean {
+  if (!own.includes(unitName)) return false;
+  const rest = own.split(unitName).join(" ").replace(NOISE, " ").replace(/[\s\d.()\[\]_\-,/+]+/g, "");
+  return rest.length > 0;
+}
+
+// The unit a file's own name partly names, when it names more than that
+// unit: such a file is a recipient of its own, so neither the shorter unit
+// nor the folder it sits in is taken for it.
+export function partlyNamesUnit(fileName: string, unitNames: string[]): boolean {
+  const own = normalize(suggestUnitName(fileName));
+  if (!own) return false;
+  return unitNames.some((u) => {
+    const un = normalize(u);
+    return un.length >= MIN_SUBSTRING_LENGTH && holdsMoreThan(own, un);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +179,9 @@ export function matchFolderFile(
     const unit = remembered.get(key);
     if (unit && known.has(unit)) return { unitName: unit, via: "remembered", keys };
   }
+  // "เทศบาลเมืองเลย" under อบจ/: a recipient of its own, offered as a new
+  // unit rather than put on เทศบาล or on the folder's unit.
+  if (partlyNamesUnit(fileName, unitNames)) return { unitName: null, via: null, keys };
   for (const folder of folders) {
     const byFolder = matchFileNameToUnit(folder, unitNames);
     if (byFolder) return { unitName: byFolder, via: "folder", keys };
