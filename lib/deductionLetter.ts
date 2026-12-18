@@ -194,13 +194,14 @@ export function guessSources(rows: ImportedRow[], files: RoundFile[], taken: Set
   };
   const lineFor = (amount: number | null): LineRef | null => {
     if (!usable(amount)) return null;
+    // One hit per line: a สรุป page often repeats the figure along its line
+    // (สหกรณ์ … ส่วนต่าง), which is the same line, not two places — its first
+    // column is taken.
     const hits = files.flatMap((f) =>
-      f.summary.flatMap((l) =>
-        l.amounts
-          .map((n, col) => ({ n, col }))
-          .filter(({ n, col }) => same(n, amount) && !taken.has(`${f.unitName}\u0000${l.key}\u0000${col}`))
-          .map(({ col }) => ({ unit: f.unitName, key: l.key, label: l.label, col }))
-      )
+      f.summary.flatMap((l) => {
+        const col = l.amounts.findIndex((n, c) => same(n, amount) && !taken.has(`${f.unitName}\u0000${l.key}\u0000${c}`));
+        return col < 0 ? [] : [{ unit: f.unitName, key: l.key, label: l.label, col }];
+      })
     );
     return hits.length === 1 ? hits[0] : null;
   };

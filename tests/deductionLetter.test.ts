@@ -107,6 +107,43 @@ describe("guessSources", () => {
       { units: [], lines: [{ unit: "เขตหลัก", key: "บำนาญเขต9", label: "บำนาญ เขต 9", col: 0 }] },
     ]);
   });
+  it("reads a สรุป page that repeats each figure along its line, like เขต1's", async () => {
+    const { summaryLines } = await import("../lib/summarySheet");
+    // Made-up figures in the page's own shape: สังกัด | สหกรณ์ | เขตแจ้ง | หักได้ | หักไม่ได้ | ส่วนต่าง.
+    const summary = summaryLines([
+      ["สหกรณ์ออมทรัพย์ครูหนองคายจำกัด"],
+      ["รายการหัก สพป.ทดสอบ เดือน ธันวาคม 2569"],
+      ["สังกัด", "สหกรณ์", "เขตแจ้ง", "หักได้", "หักไม่ได้", "ส่วนต่าง"],
+      ["กลุ่ม ก", 600, null, null, null, 600],
+      ["กลุ่ม ข", 400.5, null, null, null, 400.5],
+      ["รวมปกติ", 1000.5, 0, 0, 0, 1000.5],
+      ["ลูกจ้างเขต 9", 50, null, null, null, 50],
+      ["รวมปกติ", 1050.5, 0, 0, 0, 1050.5],
+      ["บำนาญเขต 9", 2000, null, null, null, 2000],
+      ["รวมทั้งหมด", 3050.5, 0, 0, 0, 3050.5],
+    ]);
+    const files = [{ unitName: "เขต9", amount: 600, summary }];
+    expect(
+      guessSources(
+        [
+          { label: "ข้าราชการ", amount: 1000.5 },
+          { label: "ลูกจ้าง", amount: 50 },
+          { label: "บำนาญ เขต 9", amount: 2000 },
+        ],
+        files
+      )
+    ).toEqual([
+      { units: [], lines: [{ unit: "เขต9", key: "รวมปกติ", label: "รวมปกติ", col: 0 }] },
+      { units: [], lines: [{ unit: "เขต9", key: "ลูกจ้างเขต9", label: "ลูกจ้างเขต 9", col: 0 }] },
+      { units: [], lines: [{ unit: "เขต9", key: "บำนาญเขต9", label: "บำนาญเขต 9", col: 0 }] },
+    ]);
+    // Next month, the same lines give that month's figures.
+    const rows = [
+      { label: "ข้าราชการ", units: [], lines: [{ unit: "เขต9", key: "รวมปกติ", label: "รวมปกติ", col: 0 }] },
+      { label: "ลูกจ้าง", units: [], lines: [{ unit: "เขต9", key: "ลูกจ้างเขต9", label: "ลูกจ้างเขต 9", col: 0 }] },
+    ];
+    expect(rowAmounts({ rows }, files).map((r) => r.amount)).toEqual([1000.5, 50]);
+  });
   it("matches a letter whose rows are one file by its total", () => {
     expect(guessSources([{ label: "ข้าราชการ", amount: 200 }, { label: "บำนาญ", amount: 100 }], files)).toEqual([units(["รร ข"]), units(["รร ข"])]);
   });
